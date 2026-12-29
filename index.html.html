@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MDT Laboratory — e-Bidding War Room</title>
+
+  <!-- Fonts: Inter + Noto Sans Thai -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans Thai"', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Leaflet.js (OpenStreetMap standard tiles - no API key required) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- SheetJS (XLSX) for hospital name.xlsx & CSV import -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --bg-base: #eef2f7;
+      --glass-bg: rgba(255, 255, 255, 0.78);
+      --glass-border: rgba(15, 23, 42, 0.09);
+      --glass-shadow: 0 12px 34px -14px rgba(15, 23, 42, 0.14);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --glow-1: rgba(14, 165, 233, 0.14);
+      --glow-2: rgba(34, 197, 94, 0.10);
+    }
+
+    html.dark {
+      --bg-base: #070b14;
+      --glass-bg: rgba(15, 23, 42, 0.68);
+      --glass-border: rgba(255, 255, 255, 0.09);
+      --glass-shadow: 0 18px 46px -14px rgba(0, 0, 0, 0.62);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --glow-1: rgba(56, 189, 248, 0.13);
+      --glow-2: rgba(34, 197, 94, 0.09);
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans Thai', system-ui, sans-serif;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 12% 8%, var(--glow-1), transparent 38%),
+        radial-gradient(circle at 88% 16%, var(--glow-2), transparent 36%),
+        radial-gradient(circle at 50% 96%, rgba(99, 102, 241, 0.08), transparent 44%);
+      background-attachment: fixed;
+      color: var(--text-main);
+      overflow-x: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .glass {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 999px;
+    }
+
+    /* Leaflet styling + dark mode tile inversion */
+    .leaflet-container {
+      background: #0c1322;
+      font-family: 'Inter', 'Noto Sans Thai', sans-serif;
+      z-index: 10;
+    }
+    html:not(.dark) .leaflet-container {
+      background: #e2e8f0;
+    }
+    html.dark .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(92%);
+    }
+    .leaflet-popup-content-wrapper {
+      background: rgba(15, 23, 42, 0.94);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      backdrop-filter: blur(12px);
+    }
+    .leaflet-popup-tip {
+      background: rgba(15, 23, 42, 0.94);
+    }
+    html:not(.dark) .leaflet-popup-content-wrapper {
+      background: rgba(255, 255, 255, 0.96);
+      color: #0f172a;
+      border: 1px solid rgba(15, 23, 42, 0.1);
+    }
+    html:not(.dark) .leaflet-popup-tip {
+      background: rgba(255, 255, 255, 0.96);
+    }
+
+    @keyframes pulseMarker {
+      0% { transform: scale(0.85); opacity: 0.9; }
+      70% { transform: scale(2.1); opacity: 0; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+    .marker-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 999px;
+      border: 2px solid currentColor;
+      animation: pulseMarker 2s infinite;
+    }
+
+    @keyframes shakePin {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-7px); }
+      40%, 80% { transform: translateX(7px); }
+    }
+    .shake {
+      animation: shakePin 0.35s ease;
+    }
+
+    @media print {
+      #pinGate, aside, #mobileHeader, #mobileBottomNav, #toastContainer, .no-print {
+        display: none !important;
+      }
+      body { background: #fff !important; color: #000 !important; }
+      .glass { background: #fff !important; border: 1px solid #cbd5e1 !important; box-shadow: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Hidden file inputs for CSV/Excel import -->
+  <input id="pipelineFileInput" type="file" accept=".csv,.xlsx,.xls" class="hidden" onchange="handlePipelineImport(event)" />
+  <input id="hospitalFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleHospitalImport(event)" />
+
+  <!-- =====================================================================
+       1. MANDATORY 6-DIGIT PIN LOCK GATE (No app data rendered before unlock)
+       ===================================================================== -->
+  <section id="pinGate" class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-2xl">
+    <div id="pinCard" class="glass w-full max-w-sm rounded-3xl p-6 sm:p-7 text-center border border-white/15">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/30 mb-4">
+        <svg class="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+        </svg>
+      </div>
+      <h1 class="text-xl font-bold tracking-tight text-white">MDT War Room</h1>
+      <p class="text-xs text-slate-400 mt-1">กรอกรหัส PIN 6 หลักเพื่อเข้าใช้งานระบบ</p>
+
+      <!-- 6-dot indicator -->
+      <div id="pinDots" class="flex items-center justify-center gap-3 my-5"></div>
+
+      <!-- Keyboard-friendly hidden/masked input -->
+      <input
+        id="pinInput"
+        type="password"
+        inputmode="numeric"
+        maxlength="6"
+        autocomplete="off"
+        placeholder="••••••"
+        class="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/15 text-center text-xl tracking-[0.55em] text-white tabular-nums focus:outline-none focus:border-sky-400 mb-3"
+      />
+
+      <div class="flex gap-2 mb-3">
+        <button type="button" onclick="verifyPin()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-sm font-semibold shadow-lg shadow-sky-500/25 transition active:scale-95">
+          เข้าสู่ระบบ
+        </button>
+        <button type="button" onclick="clearPin()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-sm font-medium transition">
+          ล้าง
+        </button>
+      </div>
+
+      <!-- Numeric Keypad -->
+      <div id="pinKeypad" class="grid grid-cols-3 gap-2.5"></div>
+
+      <p id="pinMessage" class="min-h-[22px] text-xs font-medium text-rose-400 mt-3"></p>
+      <p class="text-[11px] text-slate-500 mt-1">PIN เริ่มต้นสำหรับทดสอบ: <span class="tabular-nums text-slate-400">123456</span></p>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       2. PROTECTED APPLICATION SHELL (Hidden until PIN verified)
+       ===================================================================== -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col lg:flex-row">
+    <!-- Mobile Top Header -->
+    <header id="mobileHeader" class="lg:hidden sticky top-0 z-40 glass border-b px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white font-bold text-sm">M</div>
+        <div>
+          <div class="text-sm font-bold leading-tight">MDT War Room</div>
+          <div id="mobileSyncText" class="text-[10px] text-sky-500 dark:text-sky-400 tabular-nums">พร้อมซิงก์</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" onclick="toggleTheme()" class="p-2 rounded-xl glass" title="สลับโหมดสี">
+          <span class="theme-icon text-sm">☀️</span>
+        </button>
+        <button type="button" onclick="lockApp()" class="px-2.5 py-2 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-semibold">
+          ล็อก
+        </button>
+      </div>
+    </header>
+
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-72 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen glass border-r">
+      <div class="p-5 border-b border-slate-200/70 dark:border-white/10 flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-400 via-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/30 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h2 class="text-base font-bold tracking-tight truncate">MDT Laboratory</h2>
+          <p class="text-[11px] font-medium text-sky-600 dark:text-sky-400">e-Bidding War Room</p>
+        </div>
+      </div>
+
+      <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto custom-scroll">
+        <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">เมนูหลัก</p>
+        <button id="navWarRoom" type="button" onclick="switchView('warroom')" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/25 transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+          <span class="truncate">War Room (แผนที่ &amp; งานประมูล)</span>
+        </button>
+
+        <button id="navHospitals" type="button" onclick="switchView('hospitals')" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/5 border border-transparent transition">
+          <svg class="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+          <span class="truncate">รายชื่อโรงพยาบาล (Master Data)</span>
+        </button>
+
+        <div class="pt-4 mt-4 border-t border-slate-200/70 dark:border-white/10">
+          <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">สถานะการซิงก์</p>
+          <div class="px-3.5 py-3 rounded-xl bg-slate-100/80 dark:bg-white/5 text-xs space-y-2">
+            <div class="flex justify-between">
+              <span class="text-slate-500 dark:text-slate-400">ดีลใน War Room</span>
+              <span id="sidebarDealCount" class="font-bold tabular-nums text-sky-500">0</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500 dark:text-slate-400">รพ. ใน Master</span>
+              <span id="sidebarHospCount" class="font-bold tabular-nums text-emerald-500">0</span>
+            </div>
+            <div id="sidebarSyncStatus" class="text-[11px] text-slate-400 tabular-nums pt-1 border-t border-slate-200/60 dark:border-white/10">
+              รอซิงก์ Google Sheet...
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <div class="p-4 border-t border-slate-200/70 dark:border-white/10 space-y-2">
+        <button type="button" onclick="toggleTheme()" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl glass hover:border-sky-500/40 text-sm font-medium transition">
+          <span id="themeLabel">โหมดกลางคืน (Night)</span>
+          <span class="theme-icon text-base">☀️</span>
+        </button>
+        <button type="button" onclick="lockApp()" class="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500 hover:text-white text-rose-500 border border-rose-500/30 text-sm font-semibold transition">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          ล็อกระบบ (PIN 6 หลัก)
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-7 pb-24 lg:pb-8 space-y-6">
+      <!-- ==================== VIEW 1: WAR ROOM ==================== -->
+      <section id="viewWarRoom" class="space-y-6">
+        <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">ศูนย์บัญชาการงานประมูล &amp; งานขาย</h1>
+              <span id="dataSourceBadge" class="text-xs px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-500 border border-sky-500/25 font-medium">Live Sheet</span>
+            </div>
+            <p id="syncMetaLine" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
+              ซิงก์ข้อมูลจาก Google Sheet (War_Room_Pipeline) อัตโนมัติ
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap no-print">
+            <button type="button" onclick="loadGoogleSheetData(true)" class="px-3.5 py-2.5 rounded-xl glass hover:border-sky-500/40 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+              <svg class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              รีเฟรช Sheet
+            </button>
+            <button type="button" onclick="document.getElementById('pipelineFileInput').click()" class="px-3.5 py-2.5 rounded-xl glass hover:border-indigo-500/40 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+              <svg class="w-4 h-4 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              นำเข้า CSV
+            </button>
+            <button type="button" onclick="exportProjectsCSV()" class="px-3.5 py-2.5 rounded-xl glass hover:border-emerald-500/40 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+              <svg class="w-4 h-4 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              Export CSV
+            </button>
+            <button type="button" onclick="openProjectModal()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-sky-500/25 flex items-center gap-1.5 transition active:scale-95">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              เพิ่มโครงการ
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 KPI Bento Cards (No total pipeline value card) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="glass rounded-2xl p-5 relative overflow-hidden">
+            <div class="flex items-start justify-between">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">ชนะ / ใช้บริการอยู่</span>
+              <span class="w-3 h-3 rounded-full mt-1" style="background:#22c55e"></span>
+            </div>
+            <div id="kpiWon" class="text-3xl font-bold mt-2 tabular-nums text-[#22c55e]">0</div>
+            <div id="kpiWonBudget" class="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">มูลค่ารวม ฿0</div>
+          </div>
+
+          <div class="glass rounded-2xl p-5 relative overflow-hidden">
+            <div class="flex items-start justify-between">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">กำลังประมูล</span>
+              <span class="w-3 h-3 rounded-full mt-1" style="background:#eab308"></span>
+            </div>
+            <div id="kpiBidding" class="text-3xl font-bold mt-2 tabular-nums text-[#eab308]">0</div>
+            <div id="kpiBiddingDue" class="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">ใกล้กำหนดใน 7 วัน: 0 ดีล</div>
+          </div>
+
+          <div class="glass rounded-2xl p-5 relative overflow-hidden">
+            <div class="flex items-start justify-between">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">แพ้ / เข้าไม่ได้</span>
+              <span class="w-3 h-3 rounded-full mt-1" style="background:#ef4444"></span>
+            </div>
+            <div id="kpiLost" class="text-3xl font-bold mt-2 tabular-nums text-[#ef4444]">0</div>
+            <div id="kpiLostSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">บันทึกเพื่อวิเคราะห์คู่แข่ง</div>
+          </div>
+        </div>
+
+        <!-- Map + Countdown Panel -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+          <div class="xl:col-span-7 glass rounded-2xl p-4 sm:p-5 flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-base font-semibold">แผนที่โครงการทั่วประเทศ (OpenStreetMap)</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">คลิกหมุดเพื่อดูรายละเอียด หรือกดที่รายการ Countdown ด้านขวา</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-3 text-[11px] font-medium">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:#22c55e"></span>ชนะ/ใช้อยู่</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:#eab308"></span>กำลังประมูล</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full" style="background:#ef4444"></span>แพ้/เข้าไม่ได้</span>
+              </div>
+            </div>
+            <div id="warRoomMap" class="w-full h-[380px] sm:h-[430px] rounded-xl overflow-hidden border border-slate-200/70 dark:border-white/10"></div>
+          </div>
+
+          <div class="xl:col-span-5 glass rounded-2xl p-4 sm:p-5 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-base font-semibold">Countdown กำหนดการสำคัญ</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">เรียงตามดีลที่กำลังดำเนินการและใกล้ถึงกำหนด</p>
+              </div>
+              <span class="text-xs px-2.5 py-1 rounded-full bg-yellow-500/15 text-yellow-500 font-medium">Live</span>
+            </div>
+            <div id="countdownPanel" class="space-y-2.5 overflow-y-auto custom-scroll max-h-[430px] pr-1"></div>
+          </div>
+        </div>
+
+        <!-- Filters + Data Table -->
+        <div class="glass rounded-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-semibold">ตารางโครงการทั้งหมด</h3>
+              <p id="tableCountInfo" class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">แสดง 0 รายการ</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 no-print">
+              <div class="relative">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                <input id="searchDealInput" type="text" oninput="renderWarRoom()" placeholder="ค้นหา รหัส / รพ. / หมายเหตุ..." class="pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sky-500 w-52 sm:w-64" />
+              </div>
+
+              <select id="filterStatusSelect" onchange="renderWarRoom()" class="px-3 py-2 text-xs sm:text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sky-500">
+                <option value="ALL">สถานะ: ทั้งหมด</option>
+                <option value="won">🟢 ชนะ / ใช้บริการอยู่</option>
+                <option value="bidding">🟡 กำลังประมูล</option>
+                <option value="lost">🔴 แพ้ / เข้าไม่ได้</option>
+              </select>
+
+              <select id="filterMethodSelect" onchange="renderWarRoom()" class="px-3 py-2 text-xs sm:text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sky-500">
+                <option value="ALL">วิธีจัดซื้อ: ทั้งหมด</option>
+                <option value="e-Bidding">e-Bidding</option>
+                <option value="เฉพาะเจาะจง">เฉพาะเจาะจง</option>
+                <option value="เอกชน">เอกชน</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-left border-collapse min-w-[920px]">
+              <thead>
+                <tr class="border-b border-slate-200/80 dark:border-white/10 text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <th class="py-3 px-3">รหัส</th>
+                  <th class="py-3 px-3">โรงพยาบาล / ลูกค้า</th>
+                  <th class="py-3 px-3">วิธีจัดซื้อ</th>
+                  <th class="py-3 px-3 text-right">งบประมาณ (บาท)</th>
+                  <th class="py-3 px-3">สถานะ</th>
+                  <th class="py-3 px-3 text-right">โอกาสปิดดีล</th>
+                  <th class="py-3 px-3">หมายเหตุ</th>
+                  <th class="py-3 px-3 text-right no-print">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="dealsTableBody" class="divide-y divide-slate-200/50 dark:divide-white/5 text-sm"></tbody>
+            </table>
+          </div>
+          <div id="dealsEmpty" class="hidden py-10 text-center text-sm text-slate-400">ไม่พบรายการที่ตรงกับตัวกรอง</div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 2: HOSPITAL MASTER DATA ==================== -->
+      <section id="viewHospitals" class="hidden space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">รายชื่อโรงพยาบาล (Master Data)</h1>
+              <span id="hospBadge" class="text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/25 font-medium">31 รพ. จาก Pipeline + ตัวอย่าง</span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+              คัดแยกตาม 1. ภูมิภาค • 2. จังหวัด • 3. ขนาดโรงพยาบาล หรืออัปโหลด <code>hospital name.xlsx</code>
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap no-print">
+            <button type="button" onclick="document.getElementById('hospitalFileInput').click()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-emerald-500/25 flex items-center gap-1.5 transition active:scale-95">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              นำเข้า Excel/CSV
+            </button>
+            <button type="button" onclick="exportHospitalsCSV()" class="px-3.5 py-2.5 rounded-xl glass hover:border-sky-500/40 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+              Export CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- 3 KPI Cards (No total bed count card) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="glass rounded-2xl p-5">
+            <div class="text-xs text-slate-500 dark:text-slate-400">จำนวน รพ. ทั้งหมด</div>
+            <div id="hKpiTotal" class="text-3xl font-bold tabular-nums text-sky-500 mt-1.5">0</div>
+          </div>
+          <div class="glass rounded-2xl p-5">
+            <div class="text-xs text-slate-500 dark:text-slate-400">รพ. รัฐ / กทม.</div>
+            <div id="hKpiGov" class="text-3xl font-bold tabular-nums text-emerald-500 mt-1.5">0</div>
+          </div>
+          <div class="glass rounded-2xl p-5">
+            <div class="text-xs text-slate-500 dark:text-slate-400">รพ. เอกชน / แล็บ</div>
+            <div id="hKpiPriv" class="text-3xl font-bold tabular-nums text-indigo-400 mt-1.5">0</div>
+          </div>
+        </div>
+
+        <!-- 3-Level Cascading Filter + Search -->
+        <div class="glass rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">1. ภูมิภาค (Region)</label>
+            <select id="hFilterRegion" onchange="onHospRegionChange()" class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sky-500">
+              <option value="ALL">ทั้งหมด (ทุกภูมิภาค)</option>
+              <option value="BKK1">กรุงเทพฯ (BKK1)</option>
+              <option value="Perimeter">ปริมณฑล (Perimeter)</option>
+              <option value="Central">ภาคกลาง (Central)</option>
+              <option value="East">ภาคตะวันออก (East)</option>
+              <option value="North east">ภาคตะวันออกเฉียงเหนือ</option>
+              <option value="North">ภาคเหนือ (North)</option>
+              <option value="West">ภาคตะวันตก (West)</option>
+              <option value="South">ภาคใต้ (South)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">2. จังหวัด (Province)</label>
+            <select id="hFilterProvince" onchange="renderHospitals()" class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sky-500">
+              <option value="ALL">ทั้งหมด (ทุกจังหวัด)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">3. ขนาดโรงพยาบาล</label>
+            <select id="hFilterSize" onchange="renderHospitals()" class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sky-500">
+              <option value="ALL">ทั้งหมด (ทุกขนาด)</option>
+              <option value="large">ใหญ่ (500+ เตียง / A-S)</option>
+              <option value="medium">กลาง (120–499 เตียง / M1-M2)</option>
+              <option value="small">เล็ก (&lt;120 เตียง / F1-F3)</option>
+              <option value="unknown">ไม่ระบุขนาดเตียง</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">ค้นหาชื่อโรงพยาบาล</label>
+            <input id="hSearchInput" type="text" oninput="renderHospitals()" placeholder="พิมพ์ชื่อ รพ. หรือจังหวัด..." class="w-full px-3.5 py-2.5 text-sm rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 focus:outline-none focus:border-sky-500" />
+          </div>
+        </div>
+
+        <!-- Master Table -->
+        <div class="glass rounded-2xl p-4 sm:p-5 overflow-x-auto custom-scroll">
+          <table class="w-full text-left border-collapse min-w-[820px]">
+            <thead>
+              <tr class="border-b border-slate-200/80 dark:border-white/10 text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <th class="py-3 px-3">ชื่อโรงพยาบาล</th>
+                <th class="py-3 px-3">ภูมิภาค</th>
+                <th class="py-3 px-3">จังหวัด</th>
+                <th class="py-3 px-3">ระดับ</th>
+                <th class="py-3 px-3">ประเภท</th>
+                <th class="py-3 px-3 text-right">ขนาดเตียง</th>
+                <th class="py-3 px-3 text-right no-print">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="hospitalsTableBody" class="divide-y divide-slate-200/50 dark:divide-white/5 text-sm"></tbody>
+          </table>
+          <div id="hospitalsEmpty" class="hidden py-10 text-center text-sm text-slate-400">ไม่พบโรงพยาบาลที่ตรงกับตัวกรอง</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav id="mobileBottomNav" class="lg:hidden hidden fixed bottom-0 inset-x-0 z-40 glass border-t flex items-center justify-around py-2.5">
+    <button type="button" onclick="switchView('warroom')" class="flex flex-col items-center gap-0.5 text-xs font-medium text-sky-500" id="mNavWarRoom">
+      <span>War Room</span>
+    </button>
+    <button type="button" onclick="switchView('hospitals')" class="flex flex-col items-center gap-0.5 text-xs font-medium text-slate-500 dark:text-slate-400" id="mNavHospitals">
+      <span>รายชื่อ รพ.</span>
+    </button>
+  </nav>
+
+  <!-- =====================================================================
+       3. ADD / EDIT PROJECT MODAL
+       ===================================================================== -->
+  <div id="projectModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
+    <div class="glass w-full max-w-xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto custom-scroll border border-white/15">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 id="modalTitle" class="text-lg font-bold">เพิ่มโครงการใหม่</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">เลือกชื่อโรงพยาบาลจาก Master Data ได้อัตโนมัติ</p>
+        </div>
+        <button type="button" onclick="closeProjectModal()" class="p-2 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10">✕</button>
+      </div>
+
+      <form id="projectForm" onsubmit="saveProjectForm(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-sm">
+        <input type="hidden" id="editDealIndex" value="-1" />
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">รหัสอ้างอิง (ID)</label>
+          <input id="fId" required placeholder="เช่น SP-032" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">วิธีจัดซื้อ</label>
+          <select id="fMethod" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500">
+            <option value="e-Bidding">e-Bidding</option>
+            <option value="เฉพาะเจาะจง">เฉพาะเจาะจง</option>
+            <option value="เอกชน">เอกชน</option>
+          </select>
+        </div>
+
+        <div class="sm:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">โรงพยาบาล / ลูกค้า</label>
+          <input id="fHospital" list="hospitalListDatalist" required oninput="autofillFromMaster()" placeholder="พิมพ์ชื่อโรงพยาบาล..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
+          <datalist id="hospitalListDatalist"></datalist>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">จังหวัด</label>
+          <input id="fProvince" required placeholder="เช่น กรุงเทพมหานคร" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">สถานะ (3 สี)</label>
+          <select id="fStatus" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500">
+            <option value="won">🟢 ชนะ / ใช้บริการอยู่ (won)</option>
+            <option value="bidding">🟡 กำลังประมูล (bidding)</option>
+            <option value="lost">🔴 แพ้ / เข้าไม่ได้ (lost)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">งบประมาณ (บาท)</label>
+          <input id="fBudget" type="number" min="0" step="1000" value="1000000" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 tabular-nums focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">โอกาสปิดดีล (%)</label>
+          <input id="fProb" type="number" min="0" max="100" value="50" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 tabular-nums focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <div class="sm:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">กำหนดการ (วันยื่นซอง / นัดเสนอราคา)</label>
+          <input id="fDeadline" type="datetime-local" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <div class="sm:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">หมายเหตุ</label>
+          <textarea id="fNote" rows="2" placeholder="รายละเอียดเพิ่มเติม..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500"></textarea>
+        </div>
+
+        <div class="sm:col-span-2 flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeProjectModal()" class="px-4 py-2.5 rounded-xl glass text-sm font-medium">ยกเลิก</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-sm font-semibold">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       4. SLIDE-OVER DETAIL DRAWER
+       ===================================================================== -->
+  <div id="drawerBackdrop" onclick="closeDrawer()" class="fixed inset-0 z-[55] hidden bg-black/55 backdrop-blur-xs"></div>
+  <aside id="detailDrawer" class="fixed top-0 right-0 z-[60] h-screen w-full max-w-md glass border-l translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="p-5 border-b border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-1.5 flex-wrap mb-1">
+          <span id="dStatusBadge" class="text-[11px] px-2.5 py-0.5 rounded-full font-semibold"></span>
+          <span id="dMethodBadge" class="text-[11px] px-2.5 py-0.5 rounded-full font-medium bg-sky-500/15 text-sky-500"></span>
+        </div>
+        <h3 id="dHospital" class="text-lg font-bold"></h3>
+        <p id="dSub" class="text-xs text-slate-500 dark:text-slate-400 tabular-nums mt-0.5"></p>
+      </div>
+      <button type="button" onclick="closeDrawer()" class="p-2 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10">✕</button>
+    </div>
+
+    <div id="drawerBody" class="flex-1 overflow-y-auto custom-scroll p-5 space-y-4 text-sm"></div>
+
+    <div class="p-4 border-t border-slate-200/70 dark:border-white/10 space-y-2">
+      <button type="button" onclick="copyLineSummaryNow()" class="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold shadow-lg shadow-emerald-500/20 transition">
+        คัดลอกสรุปส่ง LINE ทันที
+      </button>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="editActiveDeal()" class="py-2 rounded-xl glass text-xs font-semibold hover:border-sky-500/40">แก้ไขข้อมูล</button>
+        <button type="button" onclick="deleteActiveDeal()" class="py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500 hover:text-white text-rose-500 text-xs font-semibold transition">ลบรายการ</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-20 lg:bottom-5 right-5 z-[80] flex flex-col gap-2"></div>
+
+  <script>
+    /* =====================================================================
+       CONFIGURATION & CONSTANTS
+       ===================================================================== */
+    const PIN_SHA256_HEX = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92'; // SHA-256 of "123456"
+    const SESSION_PIN_KEY = 'mdt_warroom_unlocked_v1';
+    const THEME_STORAGE_KEY = 'mdt_warroom_theme_v1';
+    const WAR_ROOM_SHEET_CSV_URL =
+      'https://docs.google.com/spreadsheets/d/e/2PACX-1vSuxw12jD-KG45unM8hIkKMNAbYc8o5w0fTXZTNy2XdQbgRGRJQBxTvi401sKfn2YCdHL1KLvEY6By-/pub?gid=0&single=true&output=csv';
+
+    const STATUS_META = {
+      won: { label: 'ชนะ / ใช้บริการอยู่', color: '#22c55e', cls: 'bg-green-500/15 text-green-400 border border-green-500/30' },
+      bidding: { label: 'กำลังประมูล', color: '#eab308', cls: 'bg-yellow-500/15 text-yellow-400 border border-yellow-500/30' },
+      lost: { label: 'แพ้ / เข้าไม่ได้', color: '#ef4444', cls: 'bg-red-500/15 text-red-400 border border-red-500/30' }
+    };
+
+    const REGION_LABELS = {
+      BKK1: 'กรุงเทพฯ (BKK1)',
+      Perimeter: 'ปริมณฑล',
+      Central: 'ภาคกลาง',
+      East: 'ภาคตะวันออก',
+      'North east': 'ภาคตะวันออกเฉียงเหนือ',
+      North: 'ภาคเหนือ',
+      West: 'ภาคตะวันตก',
+      South: 'ภาคใต้'
+    };
+
+    const PROVINCE_COORDS = {
+      'กรุงเทพมหานคร': [13.7563, 100.5018], 'สมุทรปราการ': [13.5991, 100.5998], 'ปทุมธานี': [14.0208, 100.5250],
+      'นนทบุรี': [13.8621, 100.5144], 'ชลบุรี': [13.3611, 100.9847], 'จันทบุรี': [12.6113, 102.1039],
+      'นครพนม': [17.3920, 104.7696], 'เพชรบูรณ์': [16.4190, 101.1591], 'ราชบุรี': [13.5283, 99.8134],
+      'อ่างทอง': [14.5896, 100.4550], 'ลพบุรี': [14.7995, 100.6534], 'เชียงราย': [19.9105, 99.8406],
+      'เชียงใหม่': [18.7883, 98.9853], 'ขอนแก่น': [16.4322, 102.8236], 'อุดรธานี': [17.4138, 102.7872],
+      'นครราชสีมา': [14.9799, 102.0978], 'สงขลา': [7.1898, 100.5954], 'กระบี่': [8.0863, 98.9063],
+      'สุราษฎร์ธานี': [9.1382, 99.3217], 'สตูล': [6.6238, 100.0674], 'ตรัง': [7.5563, 99.6114],
+      'นครศรีธรรมราช': [8.4304, 99.9631], 'สมุทรสาคร': [13.5475, 100.2744], 'นครปฐม': [13.8199, 100.0622]
+    };
+
+    function hoursFromNow(hrs) {
+      return new Date(Date.now() + hrs * 3600000).toISOString();
+    }
+
+    /* Fallback 31 deals from MDT Sales Pipeline */
+    const FALLBACK_DEALS = [
+      { id: 'SP-001', hospital: 'รพ.สิรินธร กทม.', province: 'กรุงเทพมหานคร', region: 'BKK1', group: 'รพ.สังกัด กทม.', priority: 'Priority (*)', budget: 10000000, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'e-Bidding', prob: 100, deadline: hoursFromNow(240), note: '-' },
+      { id: 'SP-002', hospital: 'รพ.พระปกเกล้า', province: 'จันทบุรี', region: 'East', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 1100000, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'e-Bidding', prob: 100, deadline: hoursFromNow(210), note: '-' },
+      { id: 'SP-003', hospital: 'รพ.นครพนม', province: 'นครพนม', region: 'North east', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 4000000, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'e-Bidding', prob: 100, deadline: hoursFromNow(260), note: '-' },
+      { id: 'SP-004', hospital: 'รพ.เพชรบูรณ์', province: 'เพชรบูรณ์', region: 'North', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 5000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(48), note: '-' },
+      { id: 'SP-005', hospital: 'รพ.วิเชียรบุรี', province: 'เพชรบูรณ์', region: 'North', group: 'รพ.รัฐ', priority: 'Medium', budget: 1198820, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'e-Bidding', prob: 100, deadline: hoursFromNow(180), note: '-' },
+      { id: 'SP-006', hospital: 'รพ.อ่างทอง', province: 'อ่างทอง', region: 'Central', group: 'รพ.รัฐ', priority: 'Medium', budget: 2000000, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'e-Bidding', prob: 100, deadline: hoursFromNow(300), note: '-' },
+      { id: 'SP-007', hospital: 'รพ.บ้านโป่ง', province: 'ราชบุรี', region: 'West', group: 'รพ.รัฐ', priority: 'Medium', budget: 2000000, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'e-Bidding', prob: 100, deadline: hoursFromNow(280), note: '-' },
+      { id: 'SP-008', hospital: 'รพ.พระนั่งเกล้า', province: 'นนทบุรี', region: 'Perimeter', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 5000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(72), note: '-' },
+      { id: 'SP-009', hospital: 'รพ.ธาตุพนม', province: 'นครพนม', region: 'North east', group: 'รพ.รัฐ', priority: 'Standard', budget: 1000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(140), note: '-' },
+      { id: 'SP-010', hospital: 'รพ.ราชวิถี 2', province: 'กรุงเทพมหานคร', region: 'BKK1', group: 'รพ.รัฐ', priority: 'Standard', budget: 1000000, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'e-Bidding', prob: 100, deadline: hoursFromNow(310), note: '-' },
+      { id: 'SP-011', hospital: 'รพ.พระนารายณ์', province: 'ลพบุรี', region: 'Central', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 4000000, stage: 'Negotiation / e-Bidding', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 85, deadline: hoursFromNow(36), note: 'ติดตามใกล้ชิด' },
+      { id: 'SP-012', hospital: 'รพ.แหลมฉบัง', province: 'ชลบุรี', region: 'East', group: 'รพ.รัฐ', priority: 'Standard', budget: 1000000, stage: 'Closed Lost', status: 'lost', status_th: 'แพ้ / เข้าไม่ได้', method: 'e-Bidding', prob: 0, deadline: hoursFromNow(-72), note: '-' },
+      { id: 'SP-013', hospital: 'GEN LAB', province: 'กรุงเทพมหานคร', region: 'BKK1', group: 'Lab เอกชน', priority: 'Standard', budget: 1000000, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'เอกชน', prob: 100, deadline: hoursFromNow(220), note: 'กลุ่มห้องปฏิบัติการเอกชน' },
+      { id: 'SP-014', hospital: 'รพ.เชียงราย', province: 'เชียงราย', region: 'North', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 5000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(95), note: '-' },
+      { id: 'SP-015', hospital: 'รพ.สมุทรปราการ', province: 'สมุทรปราการ', region: 'Perimeter', group: 'รพ.รัฐ', priority: 'Priority (*)', budget: 10000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(62), note: '-' },
+      { id: 'SP-016', hospital: 'รพ.บึงกาฬ', province: 'นครพนม', region: 'North east', group: 'รพ.รัฐ', priority: 'Medium', budget: 2000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(160), note: '-' },
+      { id: 'SP-017', hospital: 'รพ.ชัยภูมิ', province: 'นครราชสีมา', region: 'North east', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 5000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(110), note: '-' },
+      { id: 'SP-018', hospital: 'รพ.สระบุรี', province: 'สระบุรี', region: 'Central', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 5000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(130), note: '-' },
+      { id: 'SP-019', hospital: 'รพ.ระยอง', province: 'ชลบุรี', region: 'East', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 5000000, stage: 'Negotiation / e-Bidding', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 85, deadline: hoursFromNow(54), note: '-' },
+      { id: 'SP-020', hospital: 'รพ.สุราษฎร์ธานี', province: 'สุราษฎร์ธานี', region: 'South', group: 'รพ.รัฐ', priority: 'Priority (*)', budget: 10000000, stage: 'Presentation', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 20, deadline: hoursFromNow(84), note: '-' },
+      { id: 'SP-021', hospital: 'รพ.หาดใหญ่', province: 'สงขลา', region: 'South', group: 'รพ.รัฐ', priority: 'Priority (*)', budget: 10000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(150), note: '-' },
+      { id: 'SP-022', hospital: 'รพ.สตูล', province: 'สตูล', region: 'South', group: 'รพ.รัฐ', priority: 'Medium', budget: 2000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(190), note: '-' },
+      { id: 'SP-023', hospital: 'รพ.ตรัง', province: 'สงขลา', region: 'South', group: 'รพ.รัฐ', priority: 'Medium', budget: 2000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(200), note: '-' },
+      { id: 'SP-024', hospital: 'รพ.มหาราชนครศรีฯ', province: 'นครศรีธรรมราช', region: 'South', group: 'รพ.รัฐ', priority: 'Priority (*)', budget: 10000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(120), note: '-' },
+      { id: 'SP-025', hospital: 'รพ.ขอนแก่น', province: 'ขอนแก่น', region: 'North east', group: 'รพ.รัฐ', priority: 'Priority (*)', budget: 10000000, stage: 'Negotiation / e-Bidding', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 85, deadline: hoursFromNow(40), note: '-' },
+      { id: 'SP-026', hospital: 'รพ.อุดรธานี', province: 'อุดรธานี', region: 'North east', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 5000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(170), note: '-' },
+      { id: 'SP-027', hospital: 'รพ.เชียงใหม่', province: 'เชียงใหม่', region: 'North', group: 'รพ.รัฐ', priority: 'Priority (*)', budget: 10000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(135), note: '-' },
+      { id: 'SP-028', hospital: 'รพ.ชลุง', province: 'สงขลา', region: 'South', group: 'รพ.รัฐ', priority: 'Medium', budget: 2000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(205), note: 'ตรวจสอบชื่อ รพ. กับ Master' },
+      { id: 'SP-029', hospital: 'เครือ จุฬารัตน์', province: 'สมุทรปราการ', region: 'Perimeter', group: 'รพ.เอกชน', priority: 'Key Deal', budget: 5000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'เอกชน', prob: 10, deadline: hoursFromNow(105), note: 'กลุ่มโรงพยาบาลเอกชน' },
+      { id: 'SP-030', hospital: 'รพ.สมุทรสาคร', province: 'สมุทรสาคร', region: 'Perimeter', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 5000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(128), note: '-' },
+      { id: 'SP-031', hospital: 'รพ.นครปฐม', province: 'นครปฐม', region: 'Perimeter', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 5000000, stage: 'Lead / Contacted', status: 'bidding', status_th: 'กำลังประมูล', method: 'e-Bidding', prob: 10, deadline: hoursFromNow(145), note: '-' }
+    ];
+
+    const SEED_HOSPITALS = [
+      { name: 'รพ.ศิริราช', region: 'BKK1', province: 'กรุงเทพมหานคร', level: 'A', type: 'Government', beds: 2221 },
+      { name: 'รพ.จุฬาลงกรณ์', region: 'BKK1', province: 'กรุงเทพมหานคร', level: 'A', type: 'Government', beds: 1479 },
+      { name: 'รพ.รามาธิบดี', region: 'BKK1', province: 'กรุงเทพมหานคร', level: 'A', type: 'Government', beds: 1126 },
+      { name: 'รพ.สิรินธร กทม.', region: 'BKK1', province: 'กรุงเทพมหานคร', level: 'M1', type: 'Government', beds: 400 },
+      { name: 'รพ.ราชวิถี 2', region: 'BKK1', province: 'กรุงเทพมหานคร', level: 'M1', type: 'Government', beds: 220 },
+      { name: 'GEN LAB', region: 'BKK1', province: 'กรุงเทพมหานคร', level: 'Lab', type: 'Private', beds: 0 },
+      { name: 'รพ.พระปกเกล้า', region: 'East', province: 'จันทบุรี', level: 'A', type: 'Government', beds: 755 },
+      { name: 'รพ.แหลมฉบัง', region: 'East', province: 'ชลบุรี', level: 'M1', type: 'Government', beds: 150 },
+      { name: 'รพ.นครพนม', region: 'North east', province: 'นครพนม', level: 'S', type: 'Government', beds: 480 },
+      { name: 'รพ.เพชรบูรณ์', region: 'North', province: 'เพชรบูรณ์', level: 'A', type: 'Government', beds: 520 },
+      { name: 'รพ.วิเชียรบุรี', region: 'North', province: 'เพชรบูรณ์', level: 'M2', type: 'Government', beds: 150 },
+      { name: 'รพ.อ่างทอง', region: 'Central', province: 'อ่างทอง', level: 'M1', type: 'Government', beds: 300 },
+      { name: 'รพ.บ้านโป่ง', region: 'West', province: 'ราชบุรี', level: 'M1', type: 'Government', beds: 350 },
+      { name: 'รพ.พระนั่งเกล้า', region: 'Perimeter', province: 'นนทบุรี', level: 'A', type: 'Government', beds: 522 },
+      { name: 'รพ.สมุทรปราการ', region: 'Perimeter', province: 'สมุทรปราการ', level: 'A', type: 'Government', beds: 682 },
+      { name: 'เครือ จุฬารัตน์', region: 'Perimeter', province: 'สมุทรปราการ', level: 'M1', type: 'Private', beds: 320 },
+      { name: 'รพ.เชียงราย', region: 'North', province: 'เชียงราย', level: 'A', type: 'Government', beds: 758 },
+      { name: 'รพ.ขอนแก่น', region: 'North east', province: 'ขอนแก่น', level: 'A', type: 'Government', beds: 1000 },
+      { name: 'รพ.หาดใหญ่', region: 'South', province: 'สงขลา', level: 'A', type: 'Government', beds: 700 },
+      { name: 'รพ.สุราษฎร์ธานี', region: 'South', province: 'สุราษฎร์ธานี', level: 'A', type: 'Government', beds: 700 }
+    ];
+
+    /* =====================================================================
+       STATE
+       ===================================================================== */
+    let deals = [...FALLBACK_DEALS];
+    let hospitals = buildInitialHospitals();
+    let map = null;
+    let markersLayer = null;
+    let activeDealIndex = -1;
+    let appInitialized = false;
+    let pinFailures = 0;
+    let pinLockUntil = 0;
+
+    function buildInitialHospitals() {
+      const seen = new Set(SEED_HOSPITALS.map(h => h.name));
+      const merged = [...SEED_HOSPITALS];
+      FALLBACK_DEALS.forEach(d => {
+        if (!seen.has(d.hospital)) {
+          seen.add(d.hospital);
+          merged.push({
+            name: d.hospital,
+            region: d.region || 'Central',
+            province: d.province || 'กรุงเทพมหานคร',
+            level: d.method === 'เอกชน' ? 'Lab' : 'M1',
+            type: d.method === 'เอกชน' ? 'Private' : 'Government',
+            beds: 0
+          });
+        }
+      });
+      return merged;
+    }
+
+    /* =====================================================================
+       THEME
+       ===================================================================== */
+    function applySavedTheme() {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      const isDark = saved ? saved === 'dark' : true;
+      document.documentElement.classList.toggle('dark', isDark);
+      updateThemeLabels(isDark);
+    }
+
+    function toggleTheme() {
+      const isDark = !document.documentElement.classList.contains('dark');
+      document.documentElement.classList.toggle('dark', isDark);
+      localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+      updateThemeLabels(isDark);
+      if (map) setTimeout(() => map.invalidateSize(), 120);
+    }
+
+    function updateThemeLabels(isDark) {
+      document.querySelectorAll('.theme-icon').forEach(el => { el.textContent = isDark ? '☀️' : '🌙'; });
+      const lbl = document.getElementById('themeLabel');
+      if (lbl) lbl.textContent = isDark ? 'โหมดกลางคืน (Night)' : 'โหมดกลางวัน (Light)';
+    }
+
+    /* =====================================================================
+       6-DIGIT PIN GATE (SHA-256 + 5-ATTEMPT 30s LOCKOUT + SESSIONSTORAGE)
+       ===================================================================== */
+    async function sha256Hex(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function renderPinDots() {
+      const len = document.getElementById('pinInput').value.length;
+      document.getElementById('pinDots').innerHTML = Array.from({ length: 6 }, (_, i) =>
+        `<span class="w-3.5 h-3.5 rounded-full border transition-all ${i < len ? 'bg-sky-400 border-sky-400 scale-110' : 'border-slate-500'}"></span>`
+      ).join('');
+    }
+
+    function buildPinKeypad() {
+      const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'ตกลง'];
+      document.getElementById('pinKeypad').innerHTML = keys.map(k =>
+        `<button type="button" data-key="${k}" class="py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-base transition active:scale-95">${k}</button>`
+      ).join('');
+      document.getElementById('pinKeypad').addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        const k = btn.dataset.key;
+        const inp = document.getElementById('pinInput');
+        if (k === '⌫') inp.value = inp.value.slice(0, -1);
+        else if (k === 'ตกลง') return verifyPin();
+        else if (inp.value.length < 6) inp.value += k;
+        renderPinDots();
+        if (inp.value.length === 6) verifyPin();
+      });
+    }
+
+    function clearPin() {
+      document.getElementById('pinInput').value = '';
+      document.getElementById('pinMessage').textContent = '';
+      renderPinDots();
+    }
+
+    async function verifyPin() {
+      const msg = document.getElementById('pinMessage');
+      const now = Date.now();
+      if (now < pinLockUntil) {
+        msg.textContent = `กรอกผิดเกิน 5 ครั้ง กรุณารอ ${Math.ceil((pinLockUntil - now) / 1000)} วินาที`;
+        return;
+      }
+      const pin = document.getElementById('pinInput').value.trim();
+      if (!/^\d{6}$/.test(pin)) {
+        msg.textContent = 'กรุณากรอกตัวเลข PIN 6 หลัก';
+        return;
+      }
+      try {
+        const digest = await sha256Hex(pin);
+        if (digest === PIN_SHA256_HEX) {
+          pinFailures = 0;
+          sessionStorage.setItem(SESSION_PIN_KEY, '1');
+          unlockApp();
+        } else {
+          pinFailures += 1;
+          const card = document.getElementById('pinCard');
+          card.classList.remove('shake');
+          void card.offsetWidth;
+          card.classList.add('shake');
+          if (pinFailures >= 5) {
+            pinLockUntil = Date.now() + 30000;
+            pinFailures = 0;
+            msg.textContent = 'ล็อกชั่วคราว 30 วินาทีเนื่องจากกรอกผิด 5 ครั้ง';
+          } else {
+            msg.textContent = `รหัส PIN ไม่ถูกต้อง (${pinFailures}/5)`;
+          }
+          document.getElementById('pinInput').value = '';
+          renderPinDots();
+        }
+      } catch (err) {
+        msg.textContent = 'ไม่สามารถตรวจสอบ PIN ได้';
+      }
+    }
+
+    function unlockApp() {
+      document.getElementById('pinGate').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      document.getElementById('mobileBottomNav').classList.remove('hidden');
+
+      if (!appInitialized) {
+        appInitialized = true;
+        initMap();
+        populateHospitalDatalist();
+        populateProvinceFilter();
+        renderWarRoom();
+        renderHospitals();
+        loadGoogleSheetData(false);
+      } else if (map) {
+        setTimeout(() => map.invalidateSize(), 150);
+      }
+    }
+
+    function lockApp() {
+      sessionStorage.removeItem(SESSION_PIN_KEY);
+      clearPin();
+      closeDrawer();
+      closeProjectModal();
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('mobileBottomNav').classList.add('hidden');
+      document.getElementById('pinGate').classList.remove('hidden');
+    }
+
+    /* =====================================================================
+       NAVIGATION
+       ===================================================================== */
+    function switchView(view) {
+      const isWar = view === 'warroom';
+      document.getElementById('viewWarRoom').classList.toggle('hidden', !isWar);
+      document.getElementById('viewHospitals').classList.toggle('hidden', isWar);
+
+      const activeBtn = 'w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium bg-sky-500/15 text-sky-600 dark:text-sky-300 border border-sky-500/25 transition';
+      const idleBtn = 'w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-white/5 border border-transparent transition';
+      document.getElementById('navWarRoom').className = isWar ? activeBtn : idleBtn;
+      document.getElementById('navHospitals').className = !isWar ? activeBtn : idleBtn;
+
+      document.getElementById('mNavWarRoom').className = `flex flex-col items-center gap-0.5 text-xs font-medium ${isWar ? 'text-sky-500' : 'text-slate-500 dark:text-slate-400'}`;
+      document.getElementById('mNavHospitals').className = `flex flex-col items-center gap-0.5 text-xs font-medium ${!isWar ? 'text-sky-500' : 'text-slate-500 dark:text-slate-400'}`;
+
+      if (isWar && map) setTimeout(() => map.invalidateSize(), 180);
+      if (!isWar) {
+        populateProvinceFilter();
+        renderHospitals();
+      }
+    }
+
+    /* =====================================================================
+       LEAFLET MAP (OpenStreetMap standard tiles, NO API key)
+       ===================================================================== */
+    function initMap() {
+      map = L.map('warRoomMap', { zoomControl: true, attributionControl: false }).setView([13.6, 101.0], 5.6);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+      markersLayer = L.layerGroup().addTo(map);
+      setTimeout(() => map.invalidateSize(), 250);
+    }
+    window.addEventListener('resize', () => { if (map) map.invalidateSize(); });
+
+    function coordsForDeal(deal) {
+      if (typeof deal.lat === 'number' && typeof deal.lng === 'number') return [deal.lat, deal.lng];
+      const base = PROVINCE_COORDS[deal.province] || [13.7563, 100.5018];
+      let hash = 0;
+      const key = String(deal.id || deal.hospital);
+      for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) % 1000;
+      const latOffset = ((hash % 40) - 20) * 0.012;
+      const lngOffset = ((Math.floor(hash / 40) % 40) - 20) * 0.012;
+      return [base[0] + latOffset, base[1] + lngOffset];
+    }
+
+    function renderMapMarkers(list) {
+      if (!markersLayer) return;
+      markersLayer.clearLayers();
+      list.forEach((deal) => {
+        const idx = deals.indexOf(deal);
+        const st = STATUS_META[deal.status] || STATUS_META.bidding;
+        const [lat, lng] = coordsForDeal(deal);
+        const pulse = deal.status === 'bidding' ? 'marker-pulse' : '';
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="relative flex items-center justify-center w-5 h-5 ${pulse}" style="color:${st.color}">
+                   <span class="w-3.5 h-3.5 rounded-full border-2 border-white shadow-lg" style="background:${st.color}"></span>
+                 </div>`,
+          iconSize: [20, 20],
+          iconAnchor: [10, 10]
+        });
+        const marker = L.marker([lat, lng], { icon }).addTo(markersLayer);
+        marker.bindPopup(`
+          <div style="min-width:190px">
+            <div style="font-weight:700;font-size:13px">${escapeHtml(deal.hospital)}</div>
+            <div style="font-size:11px;opacity:0.75">${escapeHtml(deal.id)} • ${escapeHtml(deal.method)}</div>
+            <div style="font-size:12px;font-weight:600;color:${st.color};margin-top:4px">${st.label}</div>
+            <div style="font-size:12px;margin-top:2px">฿${Number(deal.budget || 0).toLocaleString('th-TH')}</div>
+            <button type="button" onclick="openDrawer(${idx})" style="margin-top:8px;width:100%;padding:5px 8px;border-radius:8px;background:#0ea5e9;color:#fff;font-size:11px;font-weight:600;border:none;cursor:pointer">
+              ดูรายละเอียด
+            </button>
+          </div>
+        `);
+      });
+    }
+
+    /* =====================================================================
+       GOOGLE SHEET CSV SYNC + FALLBACK
+       ===================================================================== */
+    function parseCSVLine(line) {
+      const out = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === ',' && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function normalizeStatus(rawStatus, rawStage) {
+      const s = String(rawStatus || rawStage || '').toLowerCase();
+      if (s.includes('won') || s.includes('ชนะ')) return 'won';
+      if (s.includes('lost') || s.includes('แพ้')) return 'lost';
+      return 'bidding';
+    }
+
+    async function loadGoogleSheetData(showFeedback = false) {
+      try {
+        const url = `${WAR_ROOM_SHEET_CSV_URL}&t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const csvText = (await res.text()).replace(/^\uFEFF/, '');
+        const lines = csvText.split(/\r?\n/).filter(l => l.trim() !== '');
+        if (lines.length < 2) throw new Error('Empty CSV');
+
+        const headers = parseCSVLine(lines[0]);
+        const parsed = lines.slice(1).map((line, i) => {
+          const cols = parseCSVLine(line);
+          const obj = Object.fromEntries(headers.map((h, idx) => [h, cols[idx] ?? '']));
+          const status = normalizeStatus(obj.status, obj.stage);
+          const probNum = parseInt(String(obj.probability || '0').replace(/[^\d]/g, ''), 10);
+          const matchedHosp = hospitals.find(h => h.name === obj.hospital);
+          return {
+            id: obj.id || `SP-${String(i + 1).padStart(3, '0')}`,
+            hospital: obj.hospital || '-',
+            province: matchedHosp ? matchedHosp.province : 'กรุงเทพมหานคร',
+            region: matchedHosp ? matchedHosp.region : 'Central',
+            group: obj.customer_group || 'รพ.รัฐ',
+            priority: obj.priority || 'Standard',
+            budget: Number(String(obj.budget || '0').replace(/,/g, '')) || 0,
+            stage: obj.stage || STATUS_META[status].label,
+            status,
+            status_th: obj.status_th || STATUS_META[status].label,
+            method: obj.method || 'e-Bidding',
+            prob: Number.isNaN(probNum) ? (status === 'won' ? 100 : status === 'lost' ? 0 : 20) : probNum,
+            deadline: hoursFromNow(status === 'lost' ? -72 : 48 + i * 18),
+            note: obj.note || '-'
+          };
+        }).filter(d => d.hospital !== '-');
+
+        if (!parsed.length) throw new Error('No valid rows');
+
+        deals = parsed;
+        const stamp = new Date().toLocaleTimeString('th-TH');
+        setSyncStatus(`ซิงก์สด: ${stamp} (${deals.length} ดีล)`, 'Live Sheet', true);
+        renderWarRoom();
+        if (showFeedback) showToast(`ซิงก์ Google Sheet สำเร็จ ${deals.length} ดีล`, 'success');
+      } catch (err) {
+        const stamp = new Date().toLocaleTimeString('th-TH');
+        setSyncStatus(`โหมดสำรอง: ${stamp} (${deals.length} ดีล)`, 'Fallback 31 ดีล', false);
+        renderWarRoom();
+        if (showFeedback) showToast('ไม่สามารถดึง Sheet สดได้ ใช้ข้อมูลสำรอง 31 ดีลแทน', 'warn');
+      }
+    }
+
+    function setSyncStatus(text, badgeText, isLive) {
+      document.getElementById('sidebarSyncStatus').textContent = text;
+      document.getElementById('mobileSyncText').textContent = badgeText;
+      document.getElementById('syncMetaLine').textContent = `${text} • แหล่งข้อมูล: War_Room_Pipeline`;
+      const badge = document.getElementById('dataSourceBadge');
+      badge.textContent = badgeText;
+      badge.className = isLive
+        ? 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 font-medium'
+        : 'text-xs px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25 font-medium';
+    }
+
+    /* =====================================================================
+       WAR ROOM RENDERING
+       ===================================================================== */
+    function getFilteredDeals() {
+      const q = document.getElementById('searchDealInput').value.trim().toLowerCase();
+      const st = document.getElementById('filterStatusSelect').value;
+      const mt = document.getElementById('filterMethodSelect').value;
+      return deals.filter(d => {
+        const matchQ = !q ||
+          String(d.id).toLowerCase().includes(q) ||
+          String(d.hospital).toLowerCase().includes(q) ||
+          String(d.note).toLowerCase().includes(q);
+        const matchSt = st === 'ALL' || d.status === st;
+        const matchMt = mt === 'ALL' || d.method === mt;
+        return matchQ && matchSt && matchMt;
+      });
+    }
+
+    function renderWarRoom() {
+      const won = deals.filter(d => d.status === 'won');
+      const bidding = deals.filter(d => d.status === 'bidding');
+      const lost = deals.filter(d => d.status === 'lost');
+      const wonSum = won.reduce((s, d) => s + Number(d.budget || 0), 0);
+      const due7 = bidding.filter(d => {
+        const hrs = (new Date(d.deadline).getTime() - Date.now()) / 3600000;
+        return hrs > 0 && hrs <= 168;
+      }).length;
+
+      document.getElementById('kpiWon').textContent = won.length;
+      document.getElementById('kpiWonBudget').textContent = `มูลค่ารวม ฿${wonSum.toLocaleString('th-TH')}`;
+      document.getElementById('kpiBidding').textContent = bidding.length;
+      document.getElementById('kpiBiddingDue').textContent = `ใกล้กำหนดใน 7 วัน: ${due7} ดีล`;
+      document.getElementById('kpiLost').textContent = lost.length;
+      document.getElementById('sidebarDealCount').textContent = deals.length;
+
+      const filtered = getFilteredDeals();
+      document.getElementById('tableCountInfo').textContent = `แสดง ${filtered.length} จาก ${deals.length} รายการ`;
+
+      renderMapMarkers(filtered);
+      renderCountdownPanel(filtered);
+      renderDealsTable(filtered);
+    }
+
+    function renderCountdownPanel(list) {
+      const panel = document.getElementById('countdownPanel');
+      const active = list
+        .filter(d => d.status !== 'lost')
+        .sort((a, b) => new Date(a.deadline) - new Date(b.deadline))
+        .slice(0, 12);
+
+      if (!active.length) {
+        panel.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">ไม่มีรายการที่กำลังดำเนินการ</div>`;
+        return;
+      }
+
+      panel.innerHTML = active.map(d => {
+        const idx = deals.indexOf(d);
+        const diffHrs = (new Date(d.deadline).getTime() - Date.now()) / 3600000;
+        const days = Math.max(0, Math.floor(diffHrs / 24));
+        const hrs = Math.max(0, Math.floor(diffHrs % 24));
+        const label = diffHrs <= 0 ? 'ถึงกำหนดแล้ว' : (days > 0 ? `เหลือ ${days} วัน ${hrs} ชม.` : `เหลือ ${hrs} ชม.`);
+        const colorCls = diffHrs <= 72 ? 'text-rose-400' : (diffHrs <= 168 ? 'text-amber-400' : 'text-emerald-400');
+        const st = STATUS_META[d.status] || STATUS_META.bidding;
+        return `
+          <div onclick="focusDealOnMap(${idx})" class="cursor-pointer p-3 rounded-xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 hover:border-sky-500/50 transition">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-sm font-semibold truncate">${escapeHtml(d.hospital)}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(d.id)} • ${escapeHtml(d.method)} • <span style="color:${st.color}">${st.label}</span></div>
+              </div>
+              <span class="text-xs font-bold tabular-nums whitespace-nowrap ${colorCls}">${label}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderDealsTable(list) {
+      const tbody = document.getElementById('dealsTableBody');
+      const empty = document.getElementById('dealsEmpty');
+      if (!list.length) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      tbody.innerHTML = list.map(d => {
+        const idx = deals.indexOf(d);
+        const st = STATUS_META[d.status] || STATUS_META.bidding;
+        return `
+          <tr onclick="openDrawer(${idx})" class="cursor-pointer hover:bg-slate-100/70 dark:hover:bg-white/[0.03] transition">
+            <td class="py-3 px-3 font-semibold tabular-nums text-sky-500 whitespace-nowrap">${escapeHtml(d.id)}</td>
+            <td class="py-3 px-3 font-medium whitespace-nowrap">${escapeHtml(d.hospital)}</td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-slate-200/80 dark:bg-white/10 font-medium">${escapeHtml(d.method)}</span>
+            </td>
+            <td class="py-3 px-3 text-right font-semibold tabular-nums whitespace-nowrap">${Number(d.budget || 0).toLocaleString('th-TH')}</td>
+            <td class="py-3 px-3 whitespace-nowrap">
+              <span class="text-xs px-2.5 py-1 rounded-full font-semibold ${st.cls}">${escapeHtml(d.status_th || st.label)}</span>
+            </td>
+            <td class="py-3 px-3 text-right tabular-nums whitespace-nowrap">${Number(d.prob || 0)}%</td>
+            <td class="py-3 px-3 text-xs text-slate-500 dark:text-slate-400 max-w-[220px] truncate">${escapeHtml(d.note || '-')}</td>
+            <td class="py-3 px-3 text-right whitespace-nowrap no-print" onclick="event.stopPropagation()">
+              <button type="button" onclick="openProjectModal(${idx})" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500 hover:text-white text-sky-500 text-xs font-semibold transition">แก้ไข</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function focusDealOnMap(idx) {
+      const d = deals[idx];
+      if (!d || !map) return;
+      const [lat, lng] = coordsForDeal(d);
+      map.flyTo([lat, lng], 8, { duration: 0.7 });
+      openDrawer(idx);
+    }
+
+    /* =====================================================================
+       DETAIL DRAWER & LINE SUMMARY COPY
+       ===================================================================== */
+    function openDrawer(idx) {
+      const d = deals[idx];
+      if (!d) return;
+      activeDealIndex = idx;
+      const st = STATUS_META[d.status] || STATUS_META.bidding;
+
+      document.getElementById('dStatusBadge').className = `text-[11px] px-2.5 py-0.5 rounded-full font-semibold ${st.cls}`;
+      document.getElementById('dStatusBadge').textContent = d.status_th || st.label;
+      document.getElementById('dMethodBadge').textContent = d.method;
+      document.getElementById('dHospital').textContent = d.hospital;
+      document.getElementById('dSub').textContent = `${d.id} • จ.${d.province}`;
+
+      document.getElementById('drawerBody').innerHTML = `
+        <div class="grid grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/70 dark:border-white/10">
+            <div class="text-[11px] text-slate-400">งบประมาณ (บาท)</div>
+            <div class="text-lg font-bold tabular-nums mt-0.5">฿${Number(d.budget || 0).toLocaleString('th-TH')}</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/70 dark:border-white/10">
+            <div class="text-[11px] text-slate-400">โอกาสปิดดีล</div>
+            <div class="text-lg font-bold tabular-nums mt-0.5">${Number(d.prob || 0)}%</div>
+          </div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-slate-100/80 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 space-y-1.5 text-xs">
+          <div><span class="text-slate-400">กลุ่มลูกค้า:</span> ${escapeHtml(d.group || '-')}</div>
+          <div><span class="text-slate-400">ความสำคัญ:</span> ${escapeHtml(d.priority || '-')}</div>
+          <div><span class="text-slate-400">หมายเหตุ:</span> ${escapeHtml(d.note || '-')}</div>
+        </div>
+      `;
+
+      document.getElementById('drawerBackdrop').classList.remove('hidden');
+      document.getElementById('detailDrawer').classList.remove('translate-x-full');
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawerBackdrop').classList.add('hidden');
+      document.getElementById('detailDrawer').classList.add('translate-x-full');
+      activeDealIndex = -1;
+    }
+
+    function copyLineSummaryNow() {
+      const d = deals[activeDealIndex];
+      if (!d) return;
+      const st = STATUS_META[d.status] || STATUS_META.bidding;
+      const text = [
+        `[MDT War Room] ${d.hospital}`,
+        `รหัส: ${d.id} | วิธีจัดซื้อ: ${d.method}`,
+        `งบประมาณ: ฿${Number(d.budget || 0).toLocaleString('th-TH')} | โอกาสปิดดีล: ${d.prob}%`,
+        `สถานะ: ${d.status_th || st.label}`,
+        `หมายเหตุ: ${d.note || '-'}`
+      ].join('\n');
+
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+      showToast('คัดลอกสรุปส่ง LINE ทันทีแล้ว', 'success');
+    }
+
+    function editActiveDeal() {
+      const idx = activeDealIndex;
+      closeDrawer();
+      if (idx >= 0) openProjectModal(idx);
+    }
+
+    function deleteActiveDeal() {
+      if (activeDealIndex < 0) return;
+      const removed = deals.splice(activeDealIndex, 1)[0];
+      closeDrawer();
+      renderWarRoom();
+      showToast(`ลบรายการ ${removed.hospital} แล้ว`, 'warn');
+    }
+
+    /* =====================================================================
+       ADD / EDIT PROJECT MODAL
+       ===================================================================== */
+    function populateHospitalDatalist() {
+      document.getElementById('hospitalListDatalist').innerHTML = hospitals
+        .map(h => `<option value="${escapeHtml(h.name)}">${escapeHtml(h.province)}</option>`)
+        .join('');
+    }
+
+    function autofillFromMaster() {
+      const val = document.getElementById('fHospital').value.trim();
+      const found = hospitals.find(h => h.name === val);
+      if (found) document.getElementById('fProvince').value = found.province;
+    }
+
+    function openProjectModal(idx = -1, prefill = null) {
+      const isEdit = idx >= 0;
+      document.getElementById('editDealIndex').value = String(idx);
+      document.getElementById('modalTitle').textContent = isEdit ? 'แก้ไขโครงการ' : 'เพิ่มโครงการใหม่';
+
+      if (isEdit) {
+        const d = deals[idx];
+        document.getElementById('fId').value = d.id;
+        document.getElementById('fMethod').value = d.method;
+        document.getElementById('fHospital').value = d.hospital;
+        document.getElementById('fProvince').value = d.province || 'กรุงเทพมหานคร';
+        document.getElementById('fStatus').value = d.status;
+        document.getElementById('fBudget').value = d.budget;
+        document.getElementById('fProb').value = d.prob;
+        document.getElementById('fDeadline').value = new Date(d.deadline).toISOString().slice(0, 16);
+        document.getElementById('fNote').value = d.note || '';
+      } else {
+        document.getElementById('projectForm').reset();
+        document.getElementById('fId').value = `SP-${String(deals.length + 1).padStart(3, '0')}`;
+        document.getElementById('fDeadline').value = new Date(Date.now() + 72 * 3600000).toISOString().slice(0, 16);
+        if (prefill) {
+          document.getElementById('fHospital').value = prefill.name;
+          document.getElementById('fProvince').value = prefill.province || 'กรุงเทพมหานคร';
+          if (prefill.type === 'Private') document.getElementById('fMethod').value = 'เอกชน';
+        }
+      }
+
+      const m = document.getElementById('projectModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeProjectModal() {
+      const m = document.getElementById('projectModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function saveProjectForm(e) {
+      e.preventDefault();
+      const idx = parseInt(document.getElementById('editDealIndex').value, 10);
+      const status = document.getElementById('fStatus').value;
+      const hospitalName = document.getElementById('fHospital').value.trim();
+      const matched = hospitals.find(h => h.name === hospitalName);
+
+      const item = {
+        id: document.getElementById('fId').value.trim(),
+        hospital: hospitalName,
+        province: document.getElementById('fProvince').value.trim(),
+        region: matched ? matched.region : 'Central',
+        group: document.getElementById('fMethod').value === 'เอกชน' ? 'รพ.เอกชน' : 'รพ.รัฐ',
+        priority: 'Key Deal',
+        budget: Number(document.getElementById('fBudget').value) || 0,
+        stage: STATUS_META[status].label,
+        status,
+        status_th: STATUS_META[status].label,
+        method: document.getElementById('fMethod').value,
+        prob: Math.max(0, Math.min(100, Number(document.getElementById('fProb').value) || 0)),
+        deadline: new Date(document.getElementById('fDeadline').value).toISOString(),
+        note: document.getElementById('fNote').value.trim() || '-'
+      };
+
+      if (idx >= 0) {
+        deals[idx] = { ...deals[idx], ...item };
+        showToast(`อัปเดต ${item.hospital} แล้ว`, 'success');
+      } else {
+        deals.unshift(item);
+        showToast(`เพิ่ม ${item.hospital} เข้า War Room แล้ว`, 'success');
+      }
+
+      closeProjectModal();
+      renderWarRoom();
+    }
+
+    /* =====================================================================
+       CSV IMPORT / EXPORT (UTF-8 BOM SAFE)
+       ===================================================================== */
+    function handlePipelineImport(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const wb = XLSX.read(evt.target.result, { type: 'array' });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+          let added = 0;
+          rows.forEach((r, i) => {
+            const name = String(r.hospital || r['โรงพยาบาล'] || r['ชื่อโรงพยาบาล'] || '').trim();
+            if (!name) return;
+            const status = normalizeStatus(r.status, r.stage);
+            deals.unshift({
+              id: String(r.id || `IMP-${Date.now().toString().slice(-4)}-${i + 1}`),
+              hospital: name,
+              province: String(r.province || r['จังหวัด'] || 'กรุงเทพมหานคร'),
+              region: 'Central',
+              group: String(r.customer_group || 'รพ.รัฐ'),
+              priority: String(r.priority || 'Standard'),
+              budget: Number(String(r.budget || '0').replace(/,/g, '')) || 0,
+              stage: String(r.stage || STATUS_META[status].label),
+              status,
+              status_th: String(r.status_th || STATUS_META[status].label),
+              method: String(r.method || 'e-Bidding'),
+              prob: parseInt(String(r.probability || '0').replace(/[^\d]/g, ''), 10) || 0,
+              deadline: hoursFromNow(96),
+              note: String(r.note || '-')
+            });
+            added++;
+          });
+          renderWarRoom();
+          showToast(`นำเข้า CSV สำเร็จ ${added} รายการ`, 'success');
+        } catch (err) {
+          showToast('อ่านไฟล์ CSV/Excel ไม่สำเร็จ', 'warn');
+        }
+        e.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportProjectsCSV() {
+      const headers = ['id', 'hospital', 'method', 'budget', 'status', 'status_th', 'probability', 'note'];
+      const lines = [
+        headers.join(','),
+        ...getFilteredDeals().map(d =>
+          [d.id, d.hospital, d.method, d.budget, d.status, d.status_th, `${d.prob}%`, d.note]
+            .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')
+        )
+      ];
+      downloadBOMCsv(lines.join('\r\n'), `MDT_WarRoom_${new Date().toISOString().slice(0, 10)}.csv`);
+      showToast('Export CSV (UTF-8 BOM) เรียบร้อย', 'success');
+    }
+
+    /* =====================================================================
+       VIEW 2: HOSPITAL MASTER DATA
+       ===================================================================== */
+    function getSizeBucket(beds, level) {
+      const b = Number(beds) || 0;
+      const lv = String(level || '').toUpperCase();
+      if (b >= 500 || lv === 'A' || lv === 'S') return 'large';
+      if ((b >= 120 && b < 500) || lv === 'M1' || lv === 'M2') return 'medium';
+      if ((b > 0 && b < 120) || lv.startsWith('F')) return 'small';
+      return 'unknown';
+    }
+
+    function populateProvinceFilter() {
+      const region = document.getElementById('hFilterRegion').value;
+      const sel = document.getElementById('hFilterProvince');
+      const prev = sel.value;
+      const list = region === 'ALL' ? hospitals : hospitals.filter(h => h.region === region);
+      const provinces = [...new Set(list.map(h => h.province).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+      sel.innerHTML = `<option value="ALL">ทั้งหมด (${provinces.length})</option>` +
+        provinces.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+      if (provinces.includes(prev)) sel.value = prev;
+    }
+
+    function onHospRegionChange() {
+      populateProvinceFilter();
+      document.getElementById('hFilterProvince').value = 'ALL';
+      renderHospitals();
+    }
+
+    function renderHospitals() {
+      const region = document.getElementById('hFilterRegion').value;
+      const province = document.getElementById('hFilterProvince').value;
+      const size = document.getElementById('hFilterSize').value;
+      const q = document.getElementById('hSearchInput').value.trim().toLowerCase();
+
+      const filtered = hospitals.filter(h => {
+        const mr = region === 'ALL' || h.region === region;
+        const mp = province === 'ALL' || h.province === province;
+        const ms = size === 'ALL' || getSizeBucket(h.beds, h.level) === size;
+        const mq = !q || h.name.toLowerCase().includes(q) || String(h.province).toLowerCase().includes(q);
+        return mr && mp && ms && mq;
+      });
+
+      const gov = filtered.filter(h => String(h.type).toLowerCase().includes('gov')).length;
+      const priv = filtered.length - gov;
+
+      document.getElementById('hKpiTotal').textContent = filtered.length.toLocaleString('th-TH');
+      document.getElementById('hKpiGov').textContent = gov.toLocaleString('th-TH');
+      document.getElementById('hKpiPriv').textContent = priv.toLocaleString('th-TH');
+      document.getElementById('sidebarHospCount').textContent = hospitals.length.toLocaleString('th-TH');
+
+      const tbody = document.getElementById('hospitalsTableBody');
+      const empty = document.getElementById('hospitalsEmpty');
+      if (!filtered.length) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      tbody.innerHTML = filtered.slice(0, 200).map(h => {
+        const isGov = String(h.type).toLowerCase().includes('gov');
+        const idx = hospitals.indexOf(h);
+        return `
+          <tr class="hover:bg-slate-100/70 dark:hover:bg-white/[0.03] transition">
+            <td class="py-3 px-3 font-semibold">${escapeHtml(h.name)}</td>
+            <td class="py-3 px-3 text-xs text-slate-500 dark:text-slate-300">${escapeHtml(REGION_LABELS[h.region] || h.region)}</td>
+            <td class="py-3 px-3 text-xs">${escapeHtml(h.province || '-')}</td>
+            <td class="py-3 px-3 text-xs"><span class="px-2 py-0.5 rounded bg-slate-200/80 dark:bg-white/10 font-medium">${escapeHtml(h.level || '-')}</span></td>
+            <td class="py-3 px-3 text-xs"><span class="px-2 py-0.5 rounded-full font-medium ${isGov ? 'bg-emerald-500/15 text-emerald-400' : 'bg-indigo-500/15 text-indigo-400'}">${isGov ? 'รัฐ / กทม.' : 'เอกชน / แล็บ'}</span></td>
+            <td class="py-3 px-3 text-right tabular-nums">${h.beds ? Number(h.beds).toLocaleString('th-TH') : '-'}</td>
+            <td class="py-3 px-3 text-right no-print">
+              <button type="button" onclick="importHospitalToWarRoom(${idx})" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500 hover:text-white text-sky-500 text-xs font-semibold transition">+ นำเข้า War Room</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function importHospitalToWarRoom(idx) {
+      const h = hospitals[idx];
+      if (!h) return;
+      switchView('warroom');
+      openProjectModal(-1, h);
+    }
+
+    function handleHospitalImport(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const wb = XLSX.read(evt.target.result, { type: 'array' });
+          const imported = [];
+          wb.SheetNames.forEach(sheetName => {
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+            const isBkk = sheetName.toLowerCase().includes('bkk');
+            rows.forEach(r => {
+              const name = String(r['Hospital Name'] || r['hospital'] || r['ชื่อโรงพยาบาล'] || Object.values(r)[0] || '').trim();
+              if (!name || name.toLowerCase() === 'hospital name') return;
+              imported.push({
+                name,
+                region: String(r.Area || r.region || (isBkk ? 'BKK1' : 'Central')).trim(),
+                province: String(r.Province || r.province || (isBkk ? 'กรุงเทพมหานคร' : '')).trim(),
+                level: String(r.Level || r.level || '').trim(),
+                type: String(r.Type || r.type || 'Government').trim(),
+                beds: parseInt(String(r.Bed || r.beds || 0).replace(/[^\d]/g, ''), 10) || 0
+              });
+            });
+          });
+          if (imported.length) {
+            hospitals = imported;
+            document.getElementById('hospBadge').textContent = `โหลดจากไฟล์แล้ว (${hospitals.length.toLocaleString('th-TH')} แห่ง)`;
+            populateHospitalDatalist();
+            populateProvinceFilter();
+            renderHospitals();
+            showToast(`นำเข้า Master Data สำเร็จ ${hospitals.length.toLocaleString('th-TH')} แห่ง`, 'success');
+          }
+        } catch (err) {
+          showToast('อ่านไฟล์ Excel/CSV ไม่สำเร็จ', 'warn');
+        }
+        e.target.value = '';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportHospitalsCSV() {
+      const headers = ['name', 'region', 'province', 'level', 'type', 'beds'];
+      const lines = [
+        headers.join(','),
+        ...hospitals.map(h => headers.map(k => `"${String(h[k] ?? '').replace(/"/g, '""')}"`).join(','))
+      ];
+      downloadBOMCsv(lines.join('\r\n'), `MDT_Hospitals_${new Date().toISOString().slice(0, 10)}.csv`);
+      showToast('Export รายชื่อโรงพยาบาลเรียบร้อย', 'success');
+    }
+
+    /* =====================================================================
+       UTILITIES
+       ===================================================================== */
+    function downloadBOMCsv(content, filename) {
+      const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const cls = type === 'success' ? 'bg-emerald-600/95 border-emerald-400/40' : 'bg-amber-600/95 border-amber-400/40';
+      el.className = `px-4 py-2.5 rounded-xl border text-white text-xs sm:text-sm font-medium shadow-xl backdrop-blur-md transition-opacity duration-300 ${cls}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2800);
+    }
+
+    /* =====================================================================
+       BOOT
+       ===================================================================== */
+    window.addEventListener('DOMContentLoaded', () => {
+      applySavedTheme();
+      buildPinKeypad();
+      renderPinDots();
+
+      const pinInput = document.getElementById('pinInput');
+      pinInput.addEventListener('input', () => {
+        pinInput.value = pinInput.value.replace(/[^\d]/g, '').slice(0, 6);
+        renderPinDots();
+      });
+      pinInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') verifyPin();
+      });
+
+      if (sessionStorage.getItem(SESSION_PIN_KEY) === '1') {
+        unlockApp();
+      } else {
+        pinInput.focus();
+      }
+    });
+  </script>
+</body>
+</html>
