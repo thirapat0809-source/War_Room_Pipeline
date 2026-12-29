@@ -201,7 +201,6 @@
       <div id="pinKeypad" class="grid grid-cols-3 gap-2.5"></div>
 
       <p id="pinMessage" class="min-h-[22px] text-xs font-medium text-rose-400 mt-3"></p>
-      <p class="text-[11px] text-slate-500 mt-1">PIN เริ่มต้นสำหรับทดสอบ: <span class="tabular-nums text-slate-400">123456</span></p>
     </div>
   </section>
 
@@ -257,6 +256,10 @@
         <div class="pt-4 mt-4 border-t border-slate-200/70 dark:border-white/10">
           <p class="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">สถานะการซิงก์</p>
           <div class="px-3.5 py-3 rounded-xl bg-slate-100/80 dark:bg-white/5 text-xs space-y-2">
+            <div class="flex justify-between">
+              <span class="text-slate-500 dark:text-slate-400">ผู้ใช้งาน</span>
+              <span id="sidebarUserBadge" class="font-semibold text-slate-200">-</span>
+            </div>
             <div class="flex justify-between">
               <span class="text-slate-500 dark:text-slate-400">ดีลใน War Room</span>
               <span id="sidebarDealCount" class="font-bold tabular-nums text-sky-500">0</span>
@@ -319,7 +322,7 @@
           </div>
         </div>
 
-        <!-- 3 KPI Bento Cards (No total pipeline value card) -->
+        <!-- 3 KPI Bento Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="glass rounded-2xl p-5 relative overflow-hidden">
             <div class="flex items-start justify-between">
@@ -453,7 +456,7 @@
           </div>
         </div>
 
-        <!-- 3 KPI Cards (No total bed count card) -->
+        <!-- 3 KPI Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="glass rounded-2xl p-5">
             <div class="text-xs text-slate-500 dark:text-slate-400">จำนวน รพ. ทั้งหมด</div>
@@ -653,7 +656,25 @@
     /* =====================================================================
        CONFIGURATION & CONSTANTS
        ===================================================================== */
-    const PIN_SHA256_HEX = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92'; // SHA-256 of "123456"
+    const PIN_SALT = 'mdt-warroom:';
+    const PIN_USERS = [
+      {
+        name: 'น้านุก',
+        role: 'Admin',
+        hash: 'e366da26c03747b656658e3e795eb7d5f63ad3d7a895f235fc816dd4af068520'
+      },
+      {
+        name: 'นาย',
+        role: 'Manager',
+        hash: 'ใส่_SHA256_คนที่2'
+      },
+      {
+        name: 'สมาชิกทีม 3',
+        role: 'Sales',
+        hash: 'ใส่_SHA256_คนที่3'
+      }
+    ];
+
     const SESSION_PIN_KEY = 'mdt_warroom_unlocked_v1';
     const THEME_STORAGE_KEY = 'mdt_warroom_theme_v1';
     const WAR_ROOM_SHEET_CSV_URL =
@@ -760,6 +781,7 @@
     let appInitialized = false;
     let pinFailures = 0;
     let pinLockUntil = 0;
+    let currentUser = null;
 
     function buildInitialHospitals() {
       const seen = new Set(SEED_HOSPITALS.map(h => h.name));
@@ -805,7 +827,7 @@
     }
 
     /* =====================================================================
-       6-DIGIT PIN GATE (SHA-256 + 5-ATTEMPT 30s LOCKOUT + SESSIONSTORAGE)
+       6-DIGIT PIN GATE (3 USERS + SALT + SHA-256 + 5-ATTEMPT 30s LOCKOUT)
        ===================================================================== */
     async function sha256Hex(str) {
       const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
@@ -856,11 +878,17 @@
         return;
       }
       try {
-        const digest = await sha256Hex(pin);
-        if (digest === PIN_SHA256_HEX) {
+        const digest = await sha256Hex(PIN_SALT + pin);
+        const matchedUser = PIN_USERS.find(u => u.hash === digest);
+        if (matchedUser) {
           pinFailures = 0;
-          sessionStorage.setItem(SESSION_PIN_KEY, '1');
-          unlockApp();
+          const sessionPayload = {
+            name: matchedUser.name,
+            role: matchedUser.role,
+            loginAt: new Date().toLocaleString('th-TH')
+          };
+          sessionStorage.setItem(SESSION_PIN_KEY, JSON.stringify(sessionPayload));
+          unlockApp(sessionPayload);
         } else {
           pinFailures += 1;
           const card = document.getElementById('pinCard');
@@ -882,10 +910,17 @@
       }
     }
 
-    function unlockApp() {
+    function unlockApp(user = null) {
+      currentUser = user;
       document.getElementById('pinGate').classList.add('hidden');
       document.getElementById('appShell').classList.remove('hidden');
       document.getElementById('mobileBottomNav').classList.remove('hidden');
+
+      if (user && user.name) {
+        document.getElementById('sidebarUserBadge').textContent = `${user.name} (${user.role || 'User'})`;
+        document.getElementById('syncMetaLine').textContent =
+          `ผู้ใช้งาน: ${user.name} (${user.role || 'User'}) • ซิงก์ข้อมูลจาก Google Sheet (War_Room_Pipeline)`;
+      }
 
       if (!appInitialized) {
         appInitialized = true;
@@ -901,6 +936,7 @@
     }
 
     function lockApp() {
+      currentUser = null;
       sessionStorage.removeItem(SESSION_PIN_KEY);
       clearPin();
       closeDrawer();
@@ -1071,7 +1107,8 @@
     function setSyncStatus(text, badgeText, isLive) {
       document.getElementById('sidebarSyncStatus').textContent = text;
       document.getElementById('mobileSyncText').textContent = badgeText;
-      document.getElementById('syncMetaLine').textContent = `${text} • แหล่งข้อมูล: War_Room_Pipeline`;
+      const userPrefix = currentUser?.name ? `ผู้ใช้งาน: ${currentUser.name} • ` : '';
+      document.getElementById('syncMetaLine').textContent = `${userPrefix}${text} • แหล่งข้อมูล: War_Room_Pipeline`;
       const badge = document.getElementById('dataSourceBadge');
       badge.textContent = badgeText;
       badge.className = isLive
@@ -1609,8 +1646,14 @@
         if (e.key === 'Enter') verifyPin();
       });
 
-      if (sessionStorage.getItem(SESSION_PIN_KEY) === '1') {
-        unlockApp();
+      const savedSession = sessionStorage.getItem(SESSION_PIN_KEY);
+      if (savedSession) {
+        try {
+          unlockApp(JSON.parse(savedSession));
+        } catch {
+          sessionStorage.removeItem(SESSION_PIN_KEY);
+          pinInput.focus();
+        }
       } else {
         pinInput.focus();
       }
