@@ -1070,12 +1070,21 @@
           const obj = Object.fromEntries(headers.map((h, idx) => [h, cols[idx] ?? '']));
           const status = normalizeStatus(obj.status, obj.stage);
           const probNum = parseInt(String(obj.probability || '0').replace(/[^\d]/g, ''), 10);
-          const matchedHosp = hospitals.find(h => h.name === obj.hospital);
+          const cleanName = (s) => String(s || '').replace(/\s+/g, '').replace(/^รพ\.?/, '');
+          const targetName = cleanName(obj.hospital);
+          const matchedHosp = hospitals.find(h => cleanName(h.name) === targetName);
+          const matchedFallback = FALLBACK_DEALS.find(f => cleanName(f.hospital) === targetName);
+
+          const province = obj.province || (matchedHosp ? matchedHosp.province : (matchedFallback ? matchedFallback.province : 'กรุงเทพมหานคร'));
+          const region = matchedHosp ? matchedHosp.region : (matchedFallback ? matchedFallback.region : 'Central');
+          const latVal = parseFloat(obj.lat);
+          const lngVal = parseFloat(obj.lng);
+
           return {
             id: obj.id || `SP-${String(i + 1).padStart(3, '0')}`,
             hospital: obj.hospital || '-',
-            province: matchedHosp ? matchedHosp.province : 'กรุงเทพมหานคร',
-            region: matchedHosp ? matchedHosp.region : 'Central',
+            province,
+            region,
             group: obj.customer_group || 'รพ.รัฐ',
             priority: obj.priority || 'Standard',
             budget: Number(String(obj.budget || '0').replace(/,/g, '')) || 0,
@@ -1085,7 +1094,9 @@
             method: obj.method || 'e-Bidding',
             prob: Number.isNaN(probNum) ? (status === 'won' ? 100 : status === 'lost' ? 0 : 20) : probNum,
             deadline: hoursFromNow(status === 'lost' ? -72 : 48 + i * 18),
-            note: obj.note || '-'
+            note: obj.note || '-',
+            lat: Number.isFinite(latVal) ? latVal : undefined,
+            lng: Number.isFinite(lngVal) ? lngVal : undefined
           };
         }).filter(d => d.hospital !== '-');
 
