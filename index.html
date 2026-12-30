@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.tile.openstreetmap.org; connect-src 'self' https://docs.google.com https://*.googleusercontent.com; frame-ancestors 'none'; base-uri 'self';" />
+  <meta name="referrer" content="no-referrer" />
   <title>MDT Laboratory — e-Bidding War Room</title>
 
   <!-- Fonts: Inter + Noto Sans Thai -->
@@ -26,11 +28,11 @@
   </script>
 
   <!-- Leaflet.js (OpenStreetMap standard tiles - no API key required) -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
 
   <!-- SheetJS (XLSX) for hospital name.xlsx & CSV import -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
 
   <style>
     :root {
@@ -76,34 +78,16 @@
       -webkit-backdrop-filter: blur(18px);
     }
 
-    .tabular-nums {
-      font-variant-numeric: tabular-nums;
-    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
 
-    .custom-scroll::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    .custom-scroll::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    .custom-scroll::-webkit-scrollbar-thumb {
-      background: rgba(148, 163, 184, 0.3);
-      border-radius: 999px;
-    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 999px; }
 
-    /* Leaflet styling + dark mode tile inversion */
-    .leaflet-container {
-      background: #0c1322;
-      font-family: 'Inter', 'Noto Sans Thai', sans-serif;
-      z-index: 10;
-    }
-    html:not(.dark) .leaflet-container {
-      background: #e2e8f0;
-    }
-    html.dark .leaflet-tile-pane {
-      filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(92%);
-    }
+    .leaflet-container { background: #0c1322; font-family: 'Inter', 'Noto Sans Thai', sans-serif; z-index: 10; }
+    html:not(.dark) .leaflet-container { background: #e2e8f0; }
+    html.dark .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(92%); }
+
     .leaflet-popup-content-wrapper {
       background: rgba(15, 23, 42, 0.94);
       color: #f8fafc;
@@ -111,17 +95,13 @@
       border-radius: 14px;
       backdrop-filter: blur(12px);
     }
-    .leaflet-popup-tip {
-      background: rgba(15, 23, 42, 0.94);
-    }
+    .leaflet-popup-tip { background: rgba(15, 23, 42, 0.94); }
     html:not(.dark) .leaflet-popup-content-wrapper {
       background: rgba(255, 255, 255, 0.96);
       color: #0f172a;
       border: 1px solid rgba(15, 23, 42, 0.1);
     }
-    html:not(.dark) .leaflet-popup-tip {
-      background: rgba(255, 255, 255, 0.96);
-    }
+    html:not(.dark) .leaflet-popup-tip { background: rgba(255, 255, 255, 0.96); }
 
     @keyframes pulseMarker {
       0% { transform: scale(0.85); opacity: 0.9; }
@@ -142,14 +122,10 @@
       20%, 60% { transform: translateX(-7px); }
       40%, 80% { transform: translateX(7px); }
     }
-    .shake {
-      animation: shakePin 0.35s ease;
-    }
+    .shake { animation: shakePin 0.35s ease; }
 
     @media print {
-      #pinGate, aside, #mobileHeader, #mobileBottomNav, #toastContainer, .no-print {
-        display: none !important;
-      }
+      #pinGate, aside, #mobileHeader, #mobileBottomNav, #toastContainer, .no-print { display: none !important; }
       body { background: #fff !important; color: #000 !important; }
       .glass { background: #fff !important; border: 1px solid #cbd5e1 !important; box-shadow: none !important; }
     }
@@ -162,7 +138,7 @@
   <input id="hospitalFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleHospitalImport(event)" />
 
   <!-- =====================================================================
-       1. MANDATORY 6-DIGIT PIN LOCK GATE (No app data rendered before unlock)
+       1. MANDATORY 6-DIGIT PIN LOCK GATE
        ===================================================================== -->
   <section id="pinGate" class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-2xl">
     <div id="pinCard" class="glass w-full max-w-sm rounded-3xl p-6 sm:p-7 text-center border border-white/15">
@@ -174,10 +150,8 @@
       <h1 class="text-xl font-bold tracking-tight text-white">MDT War Room</h1>
       <p class="text-xs text-slate-400 mt-1">กรอกรหัส PIN 6 หลักเพื่อเข้าใช้งานระบบ</p>
 
-      <!-- 6-dot indicator -->
       <div id="pinDots" class="flex items-center justify-center gap-3 my-5"></div>
 
-      <!-- Keyboard-friendly hidden/masked input -->
       <input
         id="pinInput"
         type="password"
@@ -185,27 +159,25 @@
         maxlength="6"
         autocomplete="off"
         placeholder="••••••"
-        class="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/15 text-center text-xl tracking-[0.55em] text-white tabular-nums focus:outline-none focus:border-sky-400 mb-3"
+        class="w-full px-4 py-2.5 rounded-xl bg-slate-900/80 border border-white/15 text-center text-xl tracking-[0.55em] text-white tabular-nums focus:outline-none focus:border-sky-400 mb-3 disabled:opacity-50"
       />
 
       <div class="flex gap-2 mb-3">
-        <button type="button" onclick="verifyPin()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-sm font-semibold shadow-lg shadow-sky-500/25 transition active:scale-95">
+        <button id="pinSubmitBtn" type="button" onclick="verifyPin()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-sm font-semibold shadow-lg shadow-sky-500/25 transition active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
           เข้าสู่ระบบ
         </button>
-        <button type="button" onclick="clearPin()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-sm font-medium transition">
+        <button id="pinClearBtn" type="button" onclick="clearPin()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 text-sm font-medium transition disabled:opacity-50">
           ล้าง
         </button>
       </div>
 
-      <!-- Numeric Keypad -->
       <div id="pinKeypad" class="grid grid-cols-3 gap-2.5"></div>
-
       <p id="pinMessage" class="min-h-[22px] text-xs font-medium text-rose-400 mt-3"></p>
     </div>
   </section>
 
   <!-- =====================================================================
-       2. PROTECTED APPLICATION SHELL (Hidden until PIN verified)
+       2. PROTECTED APPLICATION SHELL
        ===================================================================== -->
   <div id="appShell" class="hidden min-h-screen flex flex-col lg:flex-row">
     <!-- Mobile Top Header -->
@@ -456,7 +428,6 @@
           </div>
         </div>
 
-        <!-- 3 KPI Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="glass rounded-2xl p-5">
             <div class="text-xs text-slate-500 dark:text-slate-400">จำนวน รพ. ทั้งหมด</div>
@@ -472,7 +443,6 @@
           </div>
         </div>
 
-        <!-- 3-Level Cascading Filter + Search -->
         <div class="glass rounded-2xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           <div>
             <label class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">1. ภูมิภาค (Region)</label>
@@ -513,7 +483,6 @@
           </div>
         </div>
 
-        <!-- Master Table -->
         <div class="glass rounded-2xl p-4 sm:p-5 overflow-x-auto custom-scroll">
           <table class="w-full text-left border-collapse min-w-[820px]">
             <thead>
@@ -545,9 +514,7 @@
     </button>
   </nav>
 
-  <!-- =====================================================================
-       3. ADD / EDIT PROJECT MODAL
-       ===================================================================== -->
+  <!-- 3. ADD / EDIT PROJECT MODAL -->
   <div id="projectModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
     <div class="glass w-full max-w-xl rounded-2xl p-6 max-h-[90vh] overflow-y-auto custom-scroll border border-white/15">
       <div class="flex items-center justify-between mb-4">
@@ -562,7 +529,7 @@
         <input type="hidden" id="editDealIndex" value="-1" />
         <div>
           <label class="block text-xs text-slate-400 mb-1">รหัสอ้างอิง (ID)</label>
-          <input id="fId" required placeholder="เช่น SP-032" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
+          <input id="fId" required maxlength="40" placeholder="เช่น SP-032" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
         </div>
         <div>
           <label class="block text-xs text-slate-400 mb-1">วิธีจัดซื้อ</label>
@@ -575,13 +542,13 @@
 
         <div class="sm:col-span-2">
           <label class="block text-xs text-slate-400 mb-1">โรงพยาบาล / ลูกค้า</label>
-          <input id="fHospital" list="hospitalListDatalist" required oninput="autofillFromMaster()" placeholder="พิมพ์ชื่อโรงพยาบาล..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
+          <input id="fHospital" list="hospitalListDatalist" required maxlength="140" oninput="autofillFromMaster()" placeholder="พิมพ์ชื่อโรงพยาบาล..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
           <datalist id="hospitalListDatalist"></datalist>
         </div>
 
         <div>
           <label class="block text-xs text-slate-400 mb-1">จังหวัด</label>
-          <input id="fProvince" required placeholder="เช่น กรุงเทพมหานคร" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
+          <input id="fProvince" required maxlength="80" placeholder="เช่น กรุงเทพมหานคร" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500" />
         </div>
         <div>
           <label class="block text-xs text-slate-400 mb-1">สถานะ (3 สี)</label>
@@ -608,7 +575,7 @@
 
         <div class="sm:col-span-2">
           <label class="block text-xs text-slate-400 mb-1">หมายเหตุ</label>
-          <textarea id="fNote" rows="2" placeholder="รายละเอียดเพิ่มเติม..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500"></textarea>
+          <textarea id="fNote" rows="2" maxlength="300" placeholder="รายละเอียดเพิ่มเติม..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/10 focus:outline-none focus:border-sky-500"></textarea>
         </div>
 
         <div class="sm:col-span-2 flex justify-end gap-2 pt-2">
@@ -619,9 +586,7 @@
     </div>
   </div>
 
-  <!-- =====================================================================
-       4. SLIDE-OVER DETAIL DRAWER
-       ===================================================================== -->
+  <!-- 4. SLIDE-OVER DETAIL DRAWER -->
   <div id="drawerBackdrop" onclick="closeDrawer()" class="fixed inset-0 z-[55] hidden bg-black/55 backdrop-blur-xs"></div>
   <aside id="detailDrawer" class="fixed top-0 right-0 z-[60] h-screen w-full max-w-md glass border-l translate-x-full transition-transform duration-300 flex flex-col">
     <div class="p-5 border-b border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-3">
@@ -649,12 +614,11 @@
     </div>
   </aside>
 
-  <!-- Toast Container -->
   <div id="toastContainer" class="fixed bottom-20 lg:bottom-5 right-5 z-[80] flex flex-col gap-2"></div>
 
   <script>
     /* =====================================================================
-       CONFIGURATION & CONSTANTS
+       CONFIGURATION & SECURITY CONSTANTS
        ===================================================================== */
     const PIN_SALT = 'mdt-warroom:';
     const PIN_USERS = [
@@ -676,6 +640,13 @@
     ];
 
     const SESSION_PIN_KEY = 'mdt_warroom_unlocked_v1';
+    const LOCKOUT_STORAGE_KEY = 'mdt_warroom_pin_lock_v1';
+    const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 ชม.
+    const IDLE_LOCK_MS = 15 * 60 * 1000; // 15 นาที ไม่มีการใช้งานให้ล็อกอัตโนมัติ
+    const MAX_IMPORT_ROWS = 2000;
+    const LOCK_STEPS_MS = [30 * 1000, 2 * 60 * 1000, 10 * 60 * 1000, 30 * 60 * 1000]; // 30วิ -> 2น. -> 10น. -> 30น.
+    const MAX_FAILS_PER_STEP = 5;
+
     const THEME_STORAGE_KEY = 'mdt_warroom_theme_v1';
     const WAR_ROOM_SHEET_CSV_URL =
       'https://docs.google.com/spreadsheets/d/e/2PACX-1vSuxw12jD-KG45unM8hIkKMNAbYc8o5w0fTXZTNy2XdQbgRGRJQBxTvi401sKfn2YCdHL1KLvEY6By-/pub?gid=0&single=true&output=csv';
@@ -712,7 +683,7 @@
       return new Date(Date.now() + hrs * 3600000).toISOString();
     }
 
-    /* Fallback 31 deals from MDT Sales Pipeline */
+    /* Full 31 deals from MDT Sales Pipeline */
     const FALLBACK_DEALS = [
       { id: 'SP-001', hospital: 'รพ.สิรินธร กทม.', province: 'กรุงเทพมหานคร', region: 'BKK1', group: 'รพ.สังกัด กทม.', priority: 'Priority (*)', budget: 10000000, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'e-Bidding', prob: 100, deadline: hoursFromNow(240), note: '-' },
       { id: 'SP-002', hospital: 'รพ.พระปกเกล้า', province: 'จันทบุรี', region: 'East', group: 'รพ.รัฐ', priority: 'Key Deal', budget: 1100000, stage: 'Closed Won', status: 'won', status_th: 'ชนะ / ใช้บริการอยู่', method: 'e-Bidding', prob: 100, deadline: hoursFromNow(210), note: '-' },
@@ -779,8 +750,8 @@
     let markersLayer = null;
     let activeDealIndex = -1;
     let appInitialized = false;
-    let pinFailures = 0;
-    let pinLockUntil = 0;
+    let lockCountdownTimer = null;
+    let idleTimer = null;
     let currentUser = null;
 
     function buildInitialHospitals() {
@@ -800,6 +771,63 @@
         }
       });
       return merged;
+    }
+
+    /* =====================================================================
+       PERSISTENT PROGRESSIVE LOCKOUT HELPERS
+       ===================================================================== */
+    function readLockState() {
+      try {
+        const raw = localStorage.getItem(LOCKOUT_STORAGE_KEY);
+        if (!raw) return { fails: 0, tier: 0, lockUntil: 0 };
+        const parsed = JSON.parse(raw);
+        return {
+          fails: Number(parsed.fails) || 0,
+          tier: Number(parsed.tier) || 0,
+          lockUntil: Number(parsed.lockUntil) || 0
+        };
+      } catch {
+        return { fails: 0, tier: 0, lockUntil: 0 };
+      }
+    }
+
+    function writeLockState(state) {
+      try { localStorage.setItem(LOCKOUT_STORAGE_KEY, JSON.stringify(state)); } catch {}
+    }
+
+    function resetLockState() {
+      try { localStorage.removeItem(LOCKOUT_STORAGE_KEY); } catch {}
+    }
+
+    function setPinControlsDisabled(disabled) {
+      document.getElementById('pinInput').disabled = disabled;
+      document.getElementById('pinSubmitBtn').disabled = disabled;
+      document.getElementById('pinClearBtn').disabled = disabled;
+      document.querySelectorAll('#pinKeypad button').forEach(btn => { btn.disabled = disabled; });
+    }
+
+    function startLockCountdown(lockUntil) {
+      clearInterval(lockCountdownTimer);
+      setPinControlsDisabled(true);
+      const msg = document.getElementById('pinMessage');
+
+      const tick = () => {
+        const rem = Math.ceil((lockUntil - Date.now()) / 1000);
+        if (rem <= 0) {
+          clearInterval(lockCountdownTimer);
+          setPinControlsDisabled(false);
+          msg.textContent = '';
+          document.getElementById('pinInput').focus();
+          return;
+        }
+        const mins = Math.floor(rem / 60);
+        const secs = rem % 60;
+        const timeText = mins > 0 ? `${mins} นาที ${secs} วินาที` : `${secs} วินาที`;
+        msg.textContent = `ล็อกชั่วคราวเนื่องจากกดผิดหลายครั้ง กรุณารอ ${timeText}`;
+      };
+
+      tick();
+      lockCountdownTimer = setInterval(tick, 500);
     }
 
     /* =====================================================================
@@ -827,7 +855,7 @@
     }
 
     /* =====================================================================
-       6-DIGIT PIN GATE (3 USERS + SALT + SHA-256 + 5-ATTEMPT 30s LOCKOUT)
+       6-DIGIT PIN GATE (SHA-256 + SALT + PROGRESSIVE LOCKOUT + IDLE TIMEOUT)
        ===================================================================== */
     async function sha256Hex(str) {
       const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
@@ -844,11 +872,13 @@
     function buildPinKeypad() {
       const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'ตกลง'];
       document.getElementById('pinKeypad').innerHTML = keys.map(k =>
-        `<button type="button" data-key="${k}" class="py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-base transition active:scale-95">${k}</button>`
+        `<button type="button" data-key="${k}" class="py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-base transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed">${k}</button>`
       ).join('');
       document.getElementById('pinKeypad').addEventListener('click', (e) => {
         const btn = e.target.closest('button');
-        if (!btn) return;
+        if (!btn || btn.disabled) return;
+        const lockState = readLockState();
+        if (Date.now() < lockState.lockUntil) return;
         const k = btn.dataset.key;
         const inp = document.getElementById('pinInput');
         if (k === '⌫') inp.value = inp.value.slice(0, -1);
@@ -861,53 +891,78 @@
 
     function clearPin() {
       document.getElementById('pinInput').value = '';
-      document.getElementById('pinMessage').textContent = '';
+      const lockState = readLockState();
+      if (Date.now() >= lockState.lockUntil) {
+        document.getElementById('pinMessage').textContent = '';
+      }
       renderPinDots();
     }
 
     async function verifyPin() {
       const msg = document.getElementById('pinMessage');
-      const now = Date.now();
-      if (now < pinLockUntil) {
-        msg.textContent = `กรอกผิดเกิน 5 ครั้ง กรุณารอ ${Math.ceil((pinLockUntil - now) / 1000)} วินาที`;
+      const lockState = readLockState();
+      if (Date.now() < lockState.lockUntil) {
+        startLockCountdown(lockState.lockUntil);
         return;
       }
+
       const pin = document.getElementById('pinInput').value.trim();
       if (!/^\d{6}$/.test(pin)) {
         msg.textContent = 'กรุณากรอกตัวเลข PIN 6 หลัก';
         return;
       }
+
       try {
         const digest = await sha256Hex(PIN_SALT + pin);
-        const matchedUser = PIN_USERS.find(u => u.hash === digest);
+        const validUsers = PIN_USERS.filter(u => /^[a-f0-9]{64}$/i.test(u.hash));
+        const matchedUser = validUsers.find(u => u.hash.toLowerCase() === digest.toLowerCase());
+
         if (matchedUser) {
-          pinFailures = 0;
+          resetLockState();
+          clearInterval(lockCountdownTimer);
+          setPinControlsDisabled(false);
           const sessionPayload = {
             name: matchedUser.name,
             role: matchedUser.role,
-            loginAt: new Date().toLocaleString('th-TH')
+            loginAt: new Date().toLocaleString('th-TH'),
+            exp: Date.now() + SESSION_TTL_MS
           };
           sessionStorage.setItem(SESSION_PIN_KEY, JSON.stringify(sessionPayload));
           unlockApp(sessionPayload);
         } else {
-          pinFailures += 1;
+          const nextFails = lockState.fails + 1;
           const card = document.getElementById('pinCard');
           card.classList.remove('shake');
           void card.offsetWidth;
           card.classList.add('shake');
-          if (pinFailures >= 5) {
-            pinLockUntil = Date.now() + 30000;
-            pinFailures = 0;
-            msg.textContent = 'ล็อกชั่วคราว 30 วินาทีเนื่องจากกรอกผิด 5 ครั้ง';
+
+          if (nextFails >= MAX_FAILS_PER_STEP) {
+            const tierIdx = Math.min(lockState.tier, LOCK_STEPS_MS.length - 1);
+            const durationMs = LOCK_STEPS_MS[tierIdx];
+            const lockUntil = Date.now() + durationMs;
+            writeLockState({ fails: 0, tier: lockState.tier + 1, lockUntil });
+            document.getElementById('pinInput').value = '';
+            renderPinDots();
+            startLockCountdown(lockUntil);
           } else {
-            msg.textContent = `รหัส PIN ไม่ถูกต้อง (${pinFailures}/5)`;
+            writeLockState({ fails: nextFails, tier: lockState.tier, lockUntil: 0 });
+            msg.textContent = `รหัส PIN ไม่ถูกต้อง (${nextFails}/${MAX_FAILS_PER_STEP})`;
+            document.getElementById('pinInput').value = '';
+            renderPinDots();
           }
-          document.getElementById('pinInput').value = '';
-          renderPinDots();
         }
       } catch (err) {
         msg.textContent = 'ไม่สามารถตรวจสอบ PIN ได้';
       }
+    }
+
+    function resetIdleTimer() {
+      if (!currentUser) return;
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        lockApp();
+        showToast('ล็อกระบบอัตโนมัติเนื่องจากไม่มีการใช้งาน 15 นาที', 'warn');
+      }, IDLE_LOCK_MS);
     }
 
     function unlockApp(user = null) {
@@ -915,6 +970,7 @@
       document.getElementById('pinGate').classList.add('hidden');
       document.getElementById('appShell').classList.remove('hidden');
       document.getElementById('mobileBottomNav').classList.remove('hidden');
+      resetIdleTimer();
 
       if (user && user.name) {
         document.getElementById('sidebarUserBadge').textContent = `${user.name} (${user.role || 'User'})`;
@@ -937,6 +993,7 @@
 
     function lockApp() {
       currentUser = null;
+      clearTimeout(idleTimer);
       sessionStorage.removeItem(SESSION_PIN_KEY);
       clearPin();
       closeDrawer();
@@ -944,6 +1001,8 @@
       document.getElementById('appShell').classList.add('hidden');
       document.getElementById('mobileBottomNav').classList.add('hidden');
       document.getElementById('pinGate').classList.remove('hidden');
+      const lockState = readLockState();
+      if (Date.now() < lockState.lockUntil) startLockCountdown(lockState.lockUntil);
     }
 
     /* =====================================================================
@@ -970,7 +1029,7 @@
     }
 
     /* =====================================================================
-       LEAFLET MAP (OpenStreetMap standard tiles, NO API key)
+       LEAFLET MAP (DOM-based Popup, no inline onclick)
        ===================================================================== */
     function initMap() {
       map = L.map('warRoomMap', { zoomControl: true, attributionControl: false }).setView([13.6, 101.0], 5.6);
@@ -984,7 +1043,7 @@
     window.addEventListener('resize', () => { if (map) map.invalidateSize(); });
 
     function coordsForDeal(deal) {
-      if (typeof deal.lat === 'number' && typeof deal.lng === 'number') return [deal.lat, deal.lng];
+      if (Number.isFinite(deal.lat) && Number.isFinite(deal.lng)) return [deal.lat, deal.lng];
       const base = PROVINCE_COORDS[deal.province] || [13.7563, 100.5018];
       let hash = 0;
       const key = String(deal.id || deal.hospital);
@@ -1010,23 +1069,39 @@
           iconSize: [20, 20],
           iconAnchor: [10, 10]
         });
-        const marker = L.marker([lat, lng], { icon }).addTo(markersLayer);
-        marker.bindPopup(`
-          <div style="min-width:190px">
-            <div style="font-weight:700;font-size:13px">${escapeHtml(deal.hospital)}</div>
-            <div style="font-size:11px;opacity:0.75">${escapeHtml(deal.id)} • ${escapeHtml(deal.method)}</div>
-            <div style="font-size:12px;font-weight:600;color:${st.color};margin-top:4px">${st.label}</div>
-            <div style="font-size:12px;margin-top:2px">฿${Number(deal.budget || 0).toLocaleString('th-TH')}</div>
-            <button type="button" onclick="openDrawer(${idx})" style="margin-top:8px;width:100%;padding:5px 8px;border-radius:8px;background:#0ea5e9;color:#fff;font-size:11px;font-weight:600;border:none;cursor:pointer">
-              ดูรายละเอียด
-            </button>
-          </div>
-        `);
+
+        const popupEl = document.createElement('div');
+        popupEl.style.minWidth = '190px';
+
+        const titleEl = document.createElement('div');
+        titleEl.style.cssText = 'font-weight:700;font-size:13px';
+        titleEl.textContent = deal.hospital;
+
+        const subEl = document.createElement('div');
+        subEl.style.cssText = 'font-size:11px;opacity:0.75';
+        subEl.textContent = `${deal.id} • ${deal.method}`;
+
+        const stEl = document.createElement('div');
+        stEl.style.cssText = `font-size:12px;font-weight:600;color:${st.color};margin-top:4px`;
+        stEl.textContent = st.label;
+
+        const budEl = document.createElement('div');
+        budEl.style.cssText = 'font-size:12px;margin-top:2px';
+        budEl.textContent = `฿${Number(deal.budget || 0).toLocaleString('th-TH')}`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'ดูรายละเอียด';
+        btn.style.cssText = 'margin-top:8px;width:100%;padding:5px 8px;border-radius:8px;background:#0ea5e9;color:#fff;font-size:11px;font-weight:600;border:none;cursor:pointer';
+        btn.addEventListener('click', () => openDrawer(idx));
+
+        popupEl.append(titleEl, subEl, stEl, budEl, btn);
+        L.marker([lat, lng], { icon }).addTo(markersLayer).bindPopup(popupEl);
       });
     }
 
     /* =====================================================================
-       GOOGLE SHEET CSV SYNC + FALLBACK
+       GOOGLE SHEET CSV SYNC + VALIDATION + FALLBACK
        ===================================================================== */
     function parseCSVLine(line) {
       const out = [];
@@ -1065,7 +1140,7 @@
         if (lines.length < 2) throw new Error('Empty CSV');
 
         const headers = parseCSVLine(lines[0]);
-        const parsed = lines.slice(1).map((line, i) => {
+        const parsed = lines.slice(1, MAX_IMPORT_ROWS + 1).map((line, i) => {
           const cols = parseCSVLine(line);
           const obj = Object.fromEntries(headers.map((h, idx) => [h, cols[idx] ?? '']));
           const status = normalizeStatus(obj.status, obj.stage);
@@ -1075,28 +1150,28 @@
           const matchedHosp = hospitals.find(h => cleanName(h.name) === targetName);
           const matchedFallback = FALLBACK_DEALS.find(f => cleanName(f.hospital) === targetName);
 
-          const province = obj.province || (matchedHosp ? matchedHosp.province : (matchedFallback ? matchedFallback.province : 'กรุงเทพมหานคร'));
+          const province = String(obj.province || (matchedHosp ? matchedHosp.province : (matchedFallback ? matchedFallback.province : 'กรุงเทพมหานคร'))).slice(0, 80);
           const region = matchedHosp ? matchedHosp.region : (matchedFallback ? matchedFallback.region : 'Central');
           const latVal = parseFloat(obj.lat);
           const lngVal = parseFloat(obj.lng);
 
           return {
-            id: obj.id || `SP-${String(i + 1).padStart(3, '0')}`,
-            hospital: obj.hospital || '-',
+            id: String(obj.id || `SP-${String(i + 1).padStart(3, '0')}`).slice(0, 40),
+            hospital: String(obj.hospital || '-').slice(0, 140),
             province,
             region,
-            group: obj.customer_group || 'รพ.รัฐ',
-            priority: obj.priority || 'Standard',
-            budget: Number(String(obj.budget || '0').replace(/,/g, '')) || 0,
-            stage: obj.stage || STATUS_META[status].label,
+            group: String(obj.customer_group || 'รพ.รัฐ').slice(0, 60),
+            priority: String(obj.priority || 'Standard').slice(0, 40),
+            budget: Math.max(0, Number(String(obj.budget || '0').replace(/,/g, '')) || 0),
+            stage: String(obj.stage || STATUS_META[status].label).slice(0, 60),
             status,
-            status_th: obj.status_th || STATUS_META[status].label,
-            method: obj.method || 'e-Bidding',
-            prob: Number.isNaN(probNum) ? (status === 'won' ? 100 : status === 'lost' ? 0 : 20) : probNum,
+            status_th: String(obj.status_th || STATUS_META[status].label).slice(0, 60),
+            method: String(obj.method || 'e-Bidding').slice(0, 40),
+            prob: Number.isNaN(probNum) ? (status === 'won' ? 100 : status === 'lost' ? 0 : 20) : Math.max(0, Math.min(100, probNum)),
             deadline: hoursFromNow(status === 'lost' ? -72 : 48 + i * 18),
-            note: obj.note || '-',
-            lat: Number.isFinite(latVal) ? latVal : undefined,
-            lng: Number.isFinite(lngVal) ? lngVal : undefined
+            note: String(obj.note || '-').slice(0, 300),
+            lat: Number.isFinite(latVal) && latVal >= -90 && latVal <= 90 ? latVal : undefined,
+            lng: Number.isFinite(lngVal) && lngVal >= -180 && lngVal <= 180 ? lngVal : undefined
           };
         }).filter(d => d.hospital !== '-');
 
@@ -1195,7 +1270,7 @@
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="text-sm font-semibold truncate">${escapeHtml(d.hospital)}</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(d.id)} • ${escapeHtml(d.method)} • <span style="color:${st.color}">${st.label}</span></div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(d.id)} • ${escapeHtml(d.method)} • <span style="color:${st.color}">${escapeHtml(st.label)}</span></div>
               </div>
               <span class="text-xs font-bold tabular-nums whitespace-nowrap ${colorCls}">${label}</span>
             </div>
@@ -1301,6 +1376,14 @@
         `หมายเหตุ: ${d.note || '-'}`
       ].join('\n');
 
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('คัดลอกสรุปส่ง LINE ทันทีแล้ว', 'success')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
       const ta = document.createElement('textarea');
       ta.value = text;
       document.body.appendChild(ta);
@@ -1381,24 +1464,24 @@
       e.preventDefault();
       const idx = parseInt(document.getElementById('editDealIndex').value, 10);
       const status = document.getElementById('fStatus').value;
-      const hospitalName = document.getElementById('fHospital').value.trim();
+      const hospitalName = document.getElementById('fHospital').value.trim().slice(0, 140);
       const matched = hospitals.find(h => h.name === hospitalName);
 
       const item = {
-        id: document.getElementById('fId').value.trim(),
+        id: document.getElementById('fId').value.trim().slice(0, 40),
         hospital: hospitalName,
-        province: document.getElementById('fProvince').value.trim(),
+        province: document.getElementById('fProvince').value.trim().slice(0, 80),
         region: matched ? matched.region : 'Central',
         group: document.getElementById('fMethod').value === 'เอกชน' ? 'รพ.เอกชน' : 'รพ.รัฐ',
         priority: 'Key Deal',
-        budget: Number(document.getElementById('fBudget').value) || 0,
+        budget: Math.max(0, Number(document.getElementById('fBudget').value) || 0),
         stage: STATUS_META[status].label,
         status,
         status_th: STATUS_META[status].label,
         method: document.getElementById('fMethod').value,
         prob: Math.max(0, Math.min(100, Number(document.getElementById('fProb').value) || 0)),
         deadline: new Date(document.getElementById('fDeadline').value).toISOString(),
-        note: document.getElementById('fNote').value.trim() || '-'
+        note: document.getElementById('fNote').value.trim().slice(0, 300) || '-'
       };
 
       if (idx >= 0) {
@@ -1414,8 +1497,14 @@
     }
 
     /* =====================================================================
-       CSV IMPORT / EXPORT (UTF-8 BOM SAFE)
+       CSV / EXCEL IMPORT & EXPORT (FORMULA INJECTION GUARD + ROW CAP)
        ===================================================================== */
+    function csvSafeCell(v) {
+      const s = String(v ?? '');
+      const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${neutralized.replace(/"/g, '""')}"`;
+    }
+
     function handlePipelineImport(e) {
       const file = e.target.files[0];
       if (!file) return;
@@ -1423,32 +1512,32 @@
       reader.onload = (evt) => {
         try {
           const wb = XLSX.read(evt.target.result, { type: 'array' });
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }).slice(0, MAX_IMPORT_ROWS);
           let added = 0;
           rows.forEach((r, i) => {
-            const name = String(r.hospital || r['โรงพยาบาล'] || r['ชื่อโรงพยาบาล'] || '').trim();
+            const name = String(r.hospital || r['โรงพยาบาล'] || r['ชื่อโรงพยาบาล'] || '').trim().slice(0, 140);
             if (!name) return;
             const status = normalizeStatus(r.status, r.stage);
             deals.unshift({
-              id: String(r.id || `IMP-${Date.now().toString().slice(-4)}-${i + 1}`),
+              id: String(r.id || `IMP-${Date.now().toString().slice(-4)}-${i + 1}`).slice(0, 40),
               hospital: name,
-              province: String(r.province || r['จังหวัด'] || 'กรุงเทพมหานคร'),
+              province: String(r.province || r['จังหวัด'] || 'กรุงเทพมหานคร').slice(0, 80),
               region: 'Central',
-              group: String(r.customer_group || 'รพ.รัฐ'),
-              priority: String(r.priority || 'Standard'),
-              budget: Number(String(r.budget || '0').replace(/,/g, '')) || 0,
-              stage: String(r.stage || STATUS_META[status].label),
+              group: String(r.customer_group || 'รพ.รัฐ').slice(0, 60),
+              priority: String(r.priority || 'Standard').slice(0, 40),
+              budget: Math.max(0, Number(String(r.budget || '0').replace(/,/g, '')) || 0),
+              stage: String(r.stage || STATUS_META[status].label).slice(0, 60),
               status,
-              status_th: String(r.status_th || STATUS_META[status].label),
-              method: String(r.method || 'e-Bidding'),
-              prob: parseInt(String(r.probability || '0').replace(/[^\d]/g, ''), 10) || 0,
+              status_th: String(r.status_th || STATUS_META[status].label).slice(0, 60),
+              method: String(r.method || 'e-Bidding').slice(0, 40),
+              prob: Math.max(0, Math.min(100, parseInt(String(r.probability || '0').replace(/[^\d]/g, ''), 10) || 0)),
               deadline: hoursFromNow(96),
-              note: String(r.note || '-')
+              note: String(r.note || '-').slice(0, 300)
             });
             added++;
           });
           renderWarRoom();
-          showToast(`นำเข้า CSV สำเร็จ ${added} รายการ`, 'success');
+          showToast(`นำเข้า CSV สำเร็จ ${added} รายการ (จำกัดสูงสุด ${MAX_IMPORT_ROWS} แถว)`, 'success');
         } catch (err) {
           showToast('อ่านไฟล์ CSV/Excel ไม่สำเร็จ', 'warn');
         }
@@ -1463,11 +1552,11 @@
         headers.join(','),
         ...getFilteredDeals().map(d =>
           [d.id, d.hospital, d.method, d.budget, d.status, d.status_th, `${d.prob}%`, d.note]
-            .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')
+            .map(csvSafeCell).join(',')
         )
       ];
       downloadBOMCsv(lines.join('\r\n'), `MDT_WarRoom_${new Date().toISOString().slice(0, 10)}.csv`);
-      showToast('Export CSV (UTF-8 BOM) เรียบร้อย', 'success');
+      showToast('Export CSV (UTF-8 BOM + กันสูตร Excel) เรียบร้อย', 'success');
     }
 
     /* =====================================================================
@@ -1565,20 +1654,22 @@
           const wb = XLSX.read(evt.target.result, { type: 'array' });
           const imported = [];
           wb.SheetNames.forEach(sheetName => {
+            if (imported.length >= MAX_IMPORT_ROWS) return;
             const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
             const isBkk = sheetName.toLowerCase().includes('bkk');
-            rows.forEach(r => {
-              const name = String(r['Hospital Name'] || r['hospital'] || r['ชื่อโรงพยาบาล'] || Object.values(r)[0] || '').trim();
-              if (!name || name.toLowerCase() === 'hospital name') return;
+            for (const r of rows) {
+              if (imported.length >= MAX_IMPORT_ROWS) break;
+              const name = String(r['Hospital Name'] || r['hospital'] || r['ชื่อโรงพยาบาล'] || Object.values(r)[0] || '').trim().slice(0, 140);
+              if (!name || name.toLowerCase() === 'hospital name') continue;
               imported.push({
                 name,
-                region: String(r.Area || r.region || (isBkk ? 'BKK1' : 'Central')).trim(),
-                province: String(r.Province || r.province || (isBkk ? 'กรุงเทพมหานคร' : '')).trim(),
-                level: String(r.Level || r.level || '').trim(),
-                type: String(r.Type || r.type || 'Government').trim(),
-                beds: parseInt(String(r.Bed || r.beds || 0).replace(/[^\d]/g, ''), 10) || 0
+                region: String(r.Area || r.region || (isBkk ? 'BKK1' : 'Central')).trim().slice(0, 40),
+                province: String(r.Province || r.province || (isBkk ? 'กรุงเทพมหานคร' : '')).trim().slice(0, 80),
+                level: String(r.Level || r.level || '').trim().slice(0, 20),
+                type: String(r.Type || r.type || 'Government').trim().slice(0, 30),
+                beds: Math.max(0, parseInt(String(r.Bed || r.beds || 0).replace(/[^\d]/g, ''), 10) || 0)
               });
-            });
+            }
           });
           if (imported.length) {
             hospitals = imported;
@@ -1600,7 +1691,7 @@
       const headers = ['name', 'region', 'province', 'level', 'type', 'beds'];
       const lines = [
         headers.join(','),
-        ...hospitals.map(h => headers.map(k => `"${String(h[k] ?? '').replace(/"/g, '""')}"`).join(','))
+        ...hospitals.map(h => headers.map(k => csvSafeCell(h[k])).join(','))
       ];
       downloadBOMCsv(lines.join('\r\n'), `MDT_Hospitals_${new Date().toISOString().slice(0, 10)}.csv`);
       showToast('Export รายชื่อโรงพยาบาลเรียบร้อย', 'success');
@@ -1648,6 +1739,10 @@
       buildPinKeypad();
       renderPinDots();
 
+      ['mousemove', 'keydown', 'click', 'touchstart'].forEach(ev =>
+        window.addEventListener(ev, resetIdleTimer, { passive: true })
+      );
+
       const pinInput = document.getElementById('pinInput');
       pinInput.addEventListener('input', () => {
         pinInput.value = pinInput.value.replace(/[^\d]/g, '').slice(0, 6);
@@ -1657,10 +1752,22 @@
         if (e.key === 'Enter') verifyPin();
       });
 
+      const lockState = readLockState();
+      if (Date.now() < lockState.lockUntil) {
+        startLockCountdown(lockState.lockUntil);
+        return;
+      }
+
       const savedSession = sessionStorage.getItem(SESSION_PIN_KEY);
       if (savedSession) {
         try {
-          unlockApp(JSON.parse(savedSession));
+          const parsed = JSON.parse(savedSession);
+          if (parsed && parsed.exp > Date.now()) {
+            unlockApp(parsed);
+          } else {
+            sessionStorage.removeItem(SESSION_PIN_KEY);
+            pinInput.focus();
+          }
         } catch {
           sessionStorage.removeItem(SESSION_PIN_KEY);
           pinInput.focus();
