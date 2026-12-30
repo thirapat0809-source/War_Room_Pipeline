@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org; connect-src 'self' https://docs.google.com https://*.googleusercontent.com; frame-ancestors 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://server.arcgisonline.com https://*.basemaps.cartocdn.com https://*.tile.openstreetmap.org; connect-src 'self' https://docs.google.com https://*.googleusercontent.com; frame-ancestors 'none'; base-uri 'self';" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>MDT Laboratory — e-Bidding War Room</title>
 
@@ -86,7 +86,7 @@
 
     .leaflet-container { background: #0c1322; font-family: 'Inter', 'Noto Sans Thai', sans-serif; z-index: 10; }
     html:not(.dark) .leaflet-container { background: #e2e8f0; }
-    html.dark .leaflet-tile-pane { filter: brightness(0.95) contrast(1.05); }
+    html.dark .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(88%) contrast(95%) saturate(0.75); }
 
     .leaflet-popup-content-wrapper {
       background: rgba(15, 23, 42, 0.94);
@@ -1039,14 +1039,30 @@
     function applyMapTileTheme(isDark) {
       if (!map) return;
       if (tileLayer) map.removeLayer(tileLayer);
-      const url = isDark
+
+      const primaryUrl = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+      const fallbackUrl = isDark
         ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
         : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-      tileLayer = L.tileLayer(url, {
+
+      tileLayer = L.tileLayer(primaryUrl, {
         maxZoom: 19,
-        subdomains: 'abcd',
-        attribution: '&copy; OpenStreetMap &copy; CARTO'
-      }).addTo(map);
+        attribution: '&copy; Esri'
+      });
+
+      let switched = false;
+      tileLayer.on('tileerror', () => {
+        if (switched || !map) return;
+        switched = true;
+        map.removeLayer(tileLayer);
+        tileLayer = L.tileLayer(fallbackUrl, {
+          maxZoom: 19,
+          subdomains: 'abcd',
+          attribution: '&copy; CARTO'
+        }).addTo(map);
+      });
+
+      tileLayer.addTo(map);
     }
 
     function initMap() {
