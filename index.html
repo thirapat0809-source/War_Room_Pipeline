@@ -623,21 +623,31 @@
     const PIN_SALT = 'mdt-warroom:';
     const PIN_USERS = [
       {
-        name: 'น้านุก',
-        role: 'Admin',
+        name: 'ผู้จัดการ (น้านุก)',
+        role: 'Manager',
         hash: '14fabc20d81b2b5b626c5c773f5a9987ba41c61e7fdd4cdd6932b42878dc96d3'
       },
       {
-        name: 'นาย',
-        role: 'Manager',
+        name: 'Sales 1',
+        role: 'Sales',
         hash: 'ใส่_SHA256_คนที่2'
       },
       {
-        name: 'สมาชิกทีม 3',
+        name: 'Sales 2',
         role: 'Sales',
         hash: 'ใส่_SHA256_คนที่3'
       }
     ];
+
+    const ROLE_PERMS = {
+      Manager: { canEdit: true, canDelete: true,  canExport: true, canImport: true },
+      Sales:   { canEdit: true, canDelete: false, canExport: true, canImport: true }
+    };
+
+    function getPerms() {
+      const role = currentUser?.role || 'Sales';
+      return ROLE_PERMS[role] || ROLE_PERMS.Sales;
+    }
 
     const SESSION_PIN_KEY = 'mdt_warroom_unlocked_v1';
     const LOCKOUT_STORAGE_KEY = 'mdt_warroom_pin_lock_v1';
@@ -980,6 +990,7 @@
         document.getElementById('syncMetaLine').textContent =
           `ผู้ใช้งาน: ${user.name} (${user.role || 'User'}) • ซิงก์ข้อมูลจาก Google Sheet (War_Room_Pipeline)`;
       }
+      applyRoleUI();
 
       if (!appInitialized) {
         appInitialized = true;
@@ -1006,6 +1017,29 @@
       document.getElementById('pinGate').classList.remove('hidden');
       const lockState = readLockState();
       if (Date.now() < lockState.lockUntil) startLockCountdown(lockState.lockUntil);
+    }
+
+
+    function applyRoleUI() {
+      const p = getPerms();
+      // Hide/show top action buttons based on role
+      document.querySelectorAll('button[onclick*="pipelineFileInput"], button[onclick*="hospitalFileInput"]').forEach(el => {
+        el.classList.toggle('hidden', !p.canImport);
+      });
+      document.querySelectorAll('button[onclick="exportProjectsCSV()"], button[onclick="exportHospitalsCSV()"]').forEach(el => {
+        el.classList.toggle('hidden', !p.canExport);
+      });
+      document.querySelectorAll('button[onclick="openProjectModal()"]').forEach(el => {
+        el.classList.toggle('hidden', !p.canEdit);
+      });
+      // Drawer action buttons
+      document.querySelectorAll('button[onclick="editActiveDeal()"]').forEach(el => {
+        el.classList.toggle('hidden', !p.canEdit);
+      });
+      document.querySelectorAll('button[onclick="deleteActiveDeal()"]').forEach(el => {
+        el.classList.remove('hidden');
+        el.textContent = p.canDelete ? 'ลบรายการ' : 'ลบรายการ (ใช้ PIN ผู้จัดการ)';
+      });
     }
 
     /* =====================================================================
@@ -1185,6 +1219,8 @@
           const region = matchedHosp ? matchedHosp.region : (matchedFallback ? matchedFallback.region : 'Central');
           const latVal = parseFloat(obj.lat);
           const lngVal = parseFloat(obj.lng);
+          const eligStr = String(obj.eligible ?? '').trim().toUpperCase();
+          const eligible = eligStr === '' ? (status !== 'lost') : (eligStr === 'TRUE' || eligStr === '1' || eligStr === 'YES');
 
           return {
             id: String(obj.id || `SP-${String(i + 1).padStart(3, '0')}`).slice(0, 40),
@@ -1199,6 +1235,7 @@
             status_th: String(obj.status_th || STATUS_META[status].label).slice(0, 60),
             method: String(obj.method || 'e-Bidding').slice(0, 40),
             prob: Number.isNaN(probNum) ? (status === 'won' ? 100 : status === 'lost' ? 0 : 20) : Math.max(0, Math.min(100, probNum)),
+            eligible,
             deadline: hoursFromNow(status === 'lost' ? -72 : 48 + i * 18),
             note: String(obj.note || '-').slice(0, 300),
             lat: Number.isFinite(latVal) && latVal >= -90 && latVal <= 90 ? latVal : undefined,
@@ -1337,7 +1374,7 @@
             <td class="py-3 px-3 text-right tabular-nums whitespace-nowrap">${Number(d.prob || 0)}%</td>
             <td class="py-3 px-3 text-xs text-slate-500 dark:text-slate-400 max-w-[220px] truncate">${escapeHtml(d.note || '-')}</td>
             <td class="py-3 px-3 text-right whitespace-nowrap no-print" onclick="event.stopPropagation()">
-              <button type="button" onclick="openProjectModal(${idx})" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500 hover:text-white text-sky-500 text-xs font-semibold transition">แก้ไข</button>
+              ${getPerms().canEdit ? `<button type="button" onclick="openProjectModal(${idx})" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500 hover:text-white text-sky-500 text-xs font-semibold transition">แก้ไข</button>` : `<span class="text-[11px] text-slate-400">ดูอย่างเดียว</span>`}
             </td>
           </tr>
         `;
@@ -1430,8 +1467,30 @@
       if (idx >= 0) openProjectModal(idx);
     }
 
-    function deleteActiveDeal() {
+    async function deleteActiveDeal() {
       if (activeDealIndex < 0) return;
+      if (!getPerms().canDelete) {
+        const mgrPin = window.prompt('การลบข้อมูลต้องใช้รหัส PIN 6 หลักของผู้จัดการเพื่อยืนยัน:');
+        if (mgrPin === null) return;
+        const cleanPin = mgrPin.trim();
+        if (!/^\d{6}$/.test(cleanPin)) {
+          showToast('กรุณากรอกรหัส PIN ผู้จัดการเป็นตัวเลข 6 หลัก', 'warn');
+          return;
+        }
+        try {
+          const digest = await sha256Hex(PIN_SALT + cleanPin);
+          const isManager = PIN_USERS.some(
+            u => u.role === 'Manager' && /^[a-f0-9]{64}$/i.test(u.hash) && u.hash.toLowerCase() === digest.toLowerCase()
+          );
+          if (!isManager) {
+            showToast('รหัสผู้จัดการไม่ถูกต้อง ไม่อนุญาตให้ลบข้อมูล', 'warn');
+            return;
+          }
+        } catch (err) {
+          showToast('ไม่สามารถตรวจสอบรหัสผู้จัดการได้', 'warn');
+          return;
+        }
+      }
       const removed = deals.splice(activeDealIndex, 1)[0];
       closeDrawer();
       renderWarRoom();
@@ -1454,6 +1513,7 @@
     }
 
     function openProjectModal(idx = -1, prefill = null) {
+      if (!getPerms().canEdit) { showToast('สิทธิ์ของท่านไม่รองรับการเพิ่ม/แก้ไขข้อมูล', 'warn'); return; }
       const isEdit = idx >= 0;
       document.getElementById('editDealIndex').value = String(idx);
       document.getElementById('modalTitle').textContent = isEdit ? 'แก้ไขโครงการ' : 'เพิ่มโครงการใหม่';
@@ -1578,6 +1638,7 @@
     }
 
     function exportProjectsCSV() {
+      if (!getPerms().canExport) { showToast('สิทธิ์ของท่านไม่รองรับการ Export CSV', 'warn'); return; }
       const headers = ['id', 'hospital', 'method', 'budget', 'status', 'status_th', 'probability', 'note'];
       const lines = [
         headers.join(','),
@@ -1719,6 +1780,7 @@
     }
 
     function exportHospitalsCSV() {
+      if (!getPerms().canExport) { showToast('สิทธิ์ของท่านไม่รองรับการ Export CSV', 'warn'); return; }
       const headers = ['name', 'region', 'province', 'level', 'type', 'beds'];
       const lines = [
         headers.join(','),
